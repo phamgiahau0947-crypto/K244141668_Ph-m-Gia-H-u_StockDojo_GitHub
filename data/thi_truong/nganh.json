@@ -1,0 +1,50 @@
+{
+ "source": "ssi_rest_securitiesByBoard",
+ "rows": {
+  "DXG": {
+   "code": "8633",
+   "name": "Bất động sản",
+   "fetched_at": "2026-11-19T22:39:19.940482+07:00"
+  },
+  "HPG": {
+   "code": "1757",
+   "name": "Thép và sản phẩm thép",
+   "fetched_at": "2026-11-19T22:39:19.940482+07:00"
+  },
+  "KLB": {
+   "code": "8355",
+   "name": "Ngân hàng",
+   "fetched_at": "2026-11-19T22:39:19.940482+07:00"
+  },
+  "SHB": {
+   "code": "8355",
+   "name": "Ngân hàng",
+   "fetched_at": "2026-11-19T22:39:19.940482+07:00"
+  },
+  "SSI": {
+   "code": "8777",
+   "name": "Môi giới chứng khoán",
+   "fetched_at": "2026-11-19T22:39:19.940482+07:00"
+  },
+  "VIC": {
+   "code": "8633",
+   "name": "Bất động sản",
+   "fetched_at": "2026-11-19T22:39:19.940482+07:00"
+  },
+  "BSR": {
+   "code": "0533",
+   "name": "Sản xuất và Khai thác dầu khí",
+   "fetched_at": "2026-12-01T14:05:00.097649+07:00"
+  },
+  "GEX": {
+   "code": "2737",
+   "name": "Thiết bị điện",
+   "fetched_at": "2026-12-01T14:05:00.097649+07:00"
+  },
+  "LPB": {
+   "code": "8355",
+   "name": "Ngân hàng",
+   "fetched_at": "2026-12-01T23:39:53.880020+07:00"
+  }
+ }
+}

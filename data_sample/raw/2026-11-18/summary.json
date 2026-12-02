@@ -1,0 +1,150 @@
+{
+ "ngay": "2026-11-18",
+ "tao_luc": "2026-11-18T23:23:52+07:00",
+ "nguon": "data/raw/2026-11-18 (bộ ghi tự động, SSI FastConnect WebSocket)",
+ "cach_chon_ma": "30 cổ phiếu HOSE có giá trị khớp lớn nhất ngày 2026-11-18",
+ "ma": [
+  {
+   "symbol": "FPT",
+   "gia_tri_khop_dong": 748752835000
+  },
+  {
+   "symbol": "HPG",
+   "gia_tri_khop_dong": 445021430000
+  },
+  {
+   "symbol": "VIC",
+   "gia_tri_khop_dong": 441443350000
+  },
+  {
+   "symbol": "VCB",
+   "gia_tri_khop_dong": 417999390000
+  },
+  {
+   "symbol": "VIX",
+   "gia_tri_khop_dong": 368976140000
+  },
+  {
+   "symbol": "SHB",
+   "gia_tri_khop_dong": 326628755000
+  },
+  {
+   "symbol": "VPB",
+   "gia_tri_khop_dong": 318532410000
+  },
+  {
+   "symbol": "KDH",
+   "gia_tri_khop_dong": 310513210000
+  },
+  {
+   "symbol": "VHM",
+   "gia_tri_khop_dong": 302665690000
+  },
+  {
+   "symbol": "TCB",
+   "gia_tri_khop_dong": 289534905000
+  },
+  {
+   "symbol": "POW",
+   "gia_tri_khop_dong": 289192340000
+  },
+  {
+   "symbol": "SSI",
+   "gia_tri_khop_dong": 280892325000
+  },
+  {
+   "symbol": "MBB",
+   "gia_tri_khop_dong": 261430735000
+  },
+  {
+   "symbol": "GEX",
+   "gia_tri_khop_dong": 229440920000
+  },
+  {
+   "symbol": "HDB",
+   "gia_tri_khop_dong": 217900870000
+  },
+  {
+   "symbol": "MSN",
+   "gia_tri_khop_dong": 201146380000
+  },
+  {
+   "symbol": "CTG",
+   "gia_tri_khop_dong": 199130595000
+  },
+  {
+   "symbol": "BSR",
+   "gia_tri_khop_dong": 177910245000
+  },
+  {
+   "symbol": "MSB",
+   "gia_tri_khop_dong": 168507630000
+  },
+  {
+   "symbol": "VND",
+   "gia_tri_khop_dong": 167899830000
+  },
+  {
+   "symbol": "BID",
+   "gia_tri_khop_dong": 164662860000
+  },
+  {
+   "symbol": "ACB",
+   "gia_tri_khop_dong": 160240650000
+  },
+  {
+   "symbol": "VCI",
+   "gia_tri_khop_dong": 149506950000
+  },
+  {
+   "symbol": "VNM",
+   "gia_tri_khop_dong": 125841240000
+  },
+  {
+   "symbol": "PVT",
+   "gia_tri_khop_dong": 125110610000
+  },
+  {
+   "symbol": "NKG",
+   "gia_tri_khop_dong": 122206380000
+  },
+  {
+   "symbol": "MWG",
+   "gia_tri_khop_dong": 118645360000
+  },
+  {
+   "symbol": "GMD",
+   "gia_tri_khop_dong": 116439620000
+  },
+  {
+   "symbol": "NVL",
+   "gia_tri_khop_dong": 111018380000
+  },
+  {
+   "symbol": "TPB",
+   "gia_tri_khop_dong": 109896495000
+  }
+ ],
+ "loai": {
+  "quote": {
+   "lines": 385661,
+   "raw_bytes": 161916723,
+   "compressed_bytes": 4272212
+  },
+  "trade": {
+   "lines": 187868,
+   "raw_bytes": 47218007,
+   "compressed_bytes": 2225832
+  },
+  "index": {
+   "lines": 6764,
+   "raw_bytes": 2607613,
+   "compressed_bytes": 188588
+  },
+  "market": {
+   "lines": 35,
+   "raw_bytes": 5711,
+   "compressed_bytes": 588
+  }
+ }
+}

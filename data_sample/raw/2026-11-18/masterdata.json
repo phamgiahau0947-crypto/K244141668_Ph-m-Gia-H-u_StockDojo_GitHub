@@ -1,0 +1,246 @@
+{
+ "fetched_at": "2026-11-18T12:55:00.000702+07:00",
+ "source": "ssi_rest_masterdata",
+ "rows": [
+  {
+   "board": "HOSE",
+   "symbol": "MBB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 20250,
+   "floor": 17650,
+   "refPrice": 18950
+  },
+  {
+   "board": "HOSE",
+   "symbol": "NVL",
+   "tradingDate": "2026/11/18",
+   "ceiling": 11100,
+   "floor": 9680,
+   "refPrice": 10400
+  },
+  {
+   "board": "HOSE",
+   "symbol": "POW",
+   "tradingDate": "2026/11/18",
+   "ceiling": 14150,
+   "floor": 12350,
+   "refPrice": 13250
+  },
+  {
+   "board": "HOSE",
+   "symbol": "PVT",
+   "tradingDate": "2026/11/18",
+   "ceiling": 21150,
+   "floor": 18450,
+   "refPrice": 19800
+  },
+  {
+   "board": "HOSE",
+   "symbol": "SHB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 11550,
+   "floor": 10050,
+   "refPrice": 10800
+  },
+  {
+   "board": "HOSE",
+   "symbol": "TCB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 22600,
+   "floor": 19700,
+   "refPrice": 21150
+  },
+  {
+   "board": "HOSE",
+   "symbol": "TPB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 13500,
+   "floor": 11800,
+   "refPrice": 12650
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VCI",
+   "tradingDate": "2026/11/18",
+   "ceiling": 20700,
+   "floor": 18000,
+   "refPrice": 19350
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VHM",
+   "tradingDate": "2026/11/18",
+   "ceiling": 66100,
+   "floor": 57500,
+   "refPrice": 61800
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VIC",
+   "tradingDate": "2026/11/18",
+   "ceiling": 265300,
+   "floor": 230700,
+   "refPrice": 248000
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VIX",
+   "tradingDate": "2026/11/18",
+   "ceiling": 13700,
+   "floor": 12000,
+   "refPrice": 12850
+  },
+  {
+   "board": "HOSE",
+   "symbol": "BID",
+   "tradingDate": "2026/11/18",
+   "ceiling": 33150,
+   "floor": 28850,
+   "refPrice": 31000
+  },
+  {
+   "board": "HOSE",
+   "symbol": "ACB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 21750,
+   "floor": 18950,
+   "refPrice": 20350
+  },
+  {
+   "board": "HOSE",
+   "symbol": "SSI",
+   "tradingDate": "2026/11/18",
+   "ceiling": 21200,
+   "floor": 18500,
+   "refPrice": 19850
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VCB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 55700,
+   "floor": 48500,
+   "refPrice": 52100
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VND",
+   "tradingDate": "2026/11/18",
+   "ceiling": 15350,
+   "floor": 13350,
+   "refPrice": 14350
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VNM",
+   "tradingDate": "2026/11/18",
+   "ceiling": 56900,
+   "floor": 49500,
+   "refPrice": 53200
+  },
+  {
+   "board": "HOSE",
+   "symbol": "VPB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 23100,
+   "floor": 20100,
+   "refPrice": 21600
+  },
+  {
+   "board": "HOSE",
+   "symbol": "BSR",
+   "tradingDate": "2026/11/18",
+   "ceiling": 25900,
+   "floor": 22600,
+   "refPrice": 24250
+  },
+  {
+   "board": "HOSE",
+   "symbol": "CTG",
+   "tradingDate": "2026/11/18",
+   "ceiling": 33100,
+   "floor": 28800,
+   "refPrice": 30950
+  },
+  {
+   "board": "HOSE",
+   "symbol": "GEX",
+   "tradingDate": "2026/11/18",
+   "ceiling": 21900,
+   "floor": 19100,
+   "refPrice": 20500
+  },
+  {
+   "board": "HOSE",
+   "symbol": "GMD",
+   "tradingDate": "2026/11/18",
+   "ceiling": 55500,
+   "floor": 48300,
+   "refPrice": 51900
+  },
+  {
+   "board": "HOSE",
+   "symbol": "HPG",
+   "tradingDate": "2026/11/18",
+   "ceiling": 22450,
+   "floor": 19550,
+   "refPrice": 21000
+  },
+  {
+   "board": "HOSE",
+   "symbol": "MSB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 17450,
+   "floor": 15250,
+   "refPrice": 16350
+  },
+  {
+   "board": "HOSE",
+   "symbol": "MSN",
+   "tradingDate": "2026/11/18",
+   "ceiling": 76700,
+   "floor": 66700,
+   "refPrice": 71700
+  },
+  {
+   "board": "HOSE",
+   "symbol": "MWG",
+   "tradingDate": "2026/11/18",
+   "ceiling": 78100,
+   "floor": 67900,
+   "refPrice": 73000
+  },
+  {
+   "board": "HOSE",
+   "symbol": "NKG",
+   "tradingDate": "2026/11/18",
+   "ceiling": 13150,
+   "floor": 11450,
+   "refPrice": 12300
+  },
+  {
+   "board": "HOSE",
+   "symbol": "FPT",
+   "tradingDate": "2026/11/18",
+   "ceiling": 51800,
+   "floor": 45150,
+   "refPrice": 48500
+  },
+  {
+   "board": "HOSE",
+   "symbol": "HDB",
+   "tradingDate": "2026/11/18",
+   "ceiling": 23950,
+   "floor": 20850,
+   "refPrice": 22400
+  },
+  {
+   "board": "HOSE",
+   "symbol": "KDH",
+   "tradingDate": "2026/11/18",
+   "ceiling": 16700,
+   "floor": 14600,
+   "refPrice": 15650
+  }
+ ]
+}

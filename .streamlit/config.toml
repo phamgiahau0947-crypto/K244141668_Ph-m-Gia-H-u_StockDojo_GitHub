@@ -1,0 +1,74 @@
+# Giao diện "StockDojo", theo bảng màu Dashboard của Đề án 5 (kiểu "financial terminal").
+# Bản tối: đúng màu Đề án 5. Bản sáng: cùng bộ nhấn (tím, cyan, mua xanh, bán đỏ) trên nền sáng.
+# Đổi sáng/tối: menu ⋮ góc trên phải → Light / Dark / System.
+
+[client]
+# Ẩn nút dành cho lập trình viên (Deploy...), vẫn giữ menu chọn giao diện sáng/tối.
+toolbarMode = "viewer"
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "dark"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap, sans-serif"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600&display=swap, monospace"
+headingFontWeights = [700, 700, 600, 600, 600, 600]
+baseFontSize = 16
+metricValueFontSize = "1.75rem"
+metricValueFontWeight = 700
+baseRadius = "14px"
+buttonRadius = "10px"
+showWidgetBorder = true
+showSidebarBorder = true
+
+[theme.dark]
+primaryColor = "#7C6CF2"
+backgroundColor = "#0A0D14"
+secondaryBackgroundColor = "#11151F"
+textColor = "#ECEEF3"
+borderColor = "#1E2432"
+linkColor = "#33C2E8"
+dataframeHeaderBackgroundColor = "#161B27"
+dataframeHeaderTextColor = "#B4BBC9"
+dataframeBorderColor = "#1E2432"
+codeBackgroundColor = "#161B27"
+greenColor = "#1DB584"
+redColor = "#E8606A"
+yellowColor = "#F5B021"
+orangeColor = "#E0773A"
+blueColor = "#4C8DF0"
+violetColor = "#7C6CF2"
+grayColor = "#7A8396"
+chartCategoricalColors = ["#4C8DF0", "#E0773A", "#7C6CF2", "#33C2E8", "#1DB584", "#E8606A", "#F5B021"]
+
+[theme.dark.sidebar]
+backgroundColor = "#11151F"
+secondaryBackgroundColor = "#161B27"
+borderColor = "#1E2432"
+
+[theme.light]
+primaryColor = "#6352E0"
+backgroundColor = "#F4F6FA"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#141824"
+borderColor = "#DDE2EC"
+linkColor = "#0E8FB8"
+dataframeHeaderBackgroundColor = "#EEF1F7"
+dataframeHeaderTextColor = "#4A5366"
+dataframeBorderColor = "#E3E7EF"
+codeBackgroundColor = "#EEF1F7"
+greenColor = "#0F9466"
+redColor = "#D53F4B"
+yellowColor = "#C98A06"
+orangeColor = "#C8601F"
+blueColor = "#2F6FDB"
+violetColor = "#6352E0"
+grayColor = "#687287"
+chartCategoricalColors = ["#2F6FDB", "#C8601F", "#6352E0", "#0E8FB8", "#0F9466", "#D53F4B", "#C98A06"]
+
+[theme.light.sidebar]
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F4F6FA"
+borderColor = "#DDE2EC"

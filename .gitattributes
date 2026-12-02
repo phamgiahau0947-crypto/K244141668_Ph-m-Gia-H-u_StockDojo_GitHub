@@ -1,0 +1,4 @@
+# File .cmd phải giữ xuống dòng CRLF (LF làm lệnh goto của Windows chạy sai): lưu nguyên như trên máy.
+*.cmd -text
+# Dữ liệu nén
+*.xz binary

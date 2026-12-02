@@ -1,0 +1,1561 @@
+<!doctype html>
+<html lang="vi" data-theme="__INIT__">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- Bảng điện trực tiếp. Nối WebSocket nội bộ của dịch vụ xem trực tiếp (src/ssi_api/live_hub.py),
+     KHÔNG nối SSI. Trình duyệt giữ bảng; mỗi gói "delta" chỉ sửa ô đổi và nháy màu ô đó. -->
+<style>
+/* Hai bộ màu lấy từ .streamlit/config.toml ([theme.dark] / [theme.light]) và price_board.PALETTES.
+   Script bên dưới đọc nền thật của trang Streamlit và đặt data-theme, nên đổi sáng/tối ở menu ⋮
+   thì bảng đổi theo ngay, không phải tải lại. */
+:root {
+  --mono: 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace;
+  --accent: #7C6CF2; --accent2: #33C2E8;
+}
+:root[data-theme="dark"] {
+  --bg: __D_BG__; --panel: __D_PANEL__; --line: __D_LINE__; --text: __D_TEXT__; --muted: __D_MUTED__;
+  --head: __D_HEAD__; --hover: __D_HOVER__;
+  --ce: __D_CE__; --fl: __D_FL__; --ref: __D_REF__; --up: __D_UP__; --down: __D_DOWN__;
+  --flash-same: rgba(124,108,242,.55); --sel: rgba(124,108,242,.18); --mid: rgba(124,108,242,.07);
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --bg: __L_BG__; --panel: __L_PANEL__; --line: __L_LINE__; --text: __L_TEXT__; --muted: __L_MUTED__;
+  --head: __L_HEAD__; --hover: __L_HOVER__;
+  --ce: __L_CE__; --fl: __L_FL__; --ref: __L_REF__; --up: __L_UP__; --down: __L_DOWN__;
+  --flash-same: rgba(99,82,224,.30); --sel: rgba(99,82,224,.12); --mid: rgba(99,82,224,.05);
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+  font: 13px/1.35 Inter, 'Segoe UI', system-ui, sans-serif; overflow: hidden; }
+.wrap { display: flex; flex-direction: column; height: 100vh; gap: 8px; padding: 2px; }
+.workspace-nav { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; padding: 5px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+.workspace-nav button { border: 0; border-radius: 7px; background: none; color: var(--muted);
+  padding: 8px 12px; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.workspace-nav button.on { background: var(--sel); color: var(--text); }
+.workspace-nav .hint { margin-left: auto; color: var(--muted); font-size: 11px; padding: 0 8px; }
+button:focus-visible, td[role=button]:focus-visible { outline: 2px solid var(--accent2); outline-offset: -2px; }
+.symbol-link { border: 0; padding: 2px 0; color: inherit; background: none; font: inherit;
+  font-weight: 700; cursor: pointer; text-decoration: underline; text-decoration-color: var(--line);
+  text-underline-offset: 3px; }
+.top { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
+.idx { background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 6px 10px; min-width: 148px; flex: 1 1 148px; }
+.idx .n { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: .04em; }
+.idx .v { font: 600 17px var(--mono); }
+.idx .c { font: 500 12px var(--mono); }
+.idx .b { color: var(--muted); font-size: 11px; }
+.bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tabs { display: flex; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.tabs button { background: none; border: 0; color: var(--muted); padding: 6px 12px; cursor: pointer;
+  font: 600 12px Inter, sans-serif; }
+.tabs button.on { background: var(--accent); color: #fff; }
+input[type=search], select { background: var(--panel); color: var(--text); border: 1px solid var(--line);
+  border-radius: 9px; padding: 6px 10px; font: 13px Inter, sans-serif; outline: none; }
+input[type=search] { width: 220px; }
+input[type=search]:focus, select:focus { border-color: var(--accent); }
+label.chk { color: var(--muted); font-size: 12px; display: flex; gap: 5px; align-items: center; cursor: pointer; }
+.cfgwrap { position: relative; }
+.cfgbtn { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 9px;
+  padding: 6px 10px; cursor: pointer; font: 600 12px Inter, sans-serif; }
+.cfgbtn:hover, .cfgbtn.on { border-color: var(--accent); }
+.cfg { display: none; position: absolute; top: 36px; left: 0; z-index: 20; width: 270px; padding: 10px 12px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.cfg.open { display: block; }
+.cfg label { display: flex; gap: 7px; align-items: center; padding: 3px 0; cursor: pointer; }
+.cfg label small { color: var(--muted); margin-left: auto; font-family: var(--mono); }
+.cfgh { font: 600 11px Inter, sans-serif; color: var(--muted); margin: 8px 0 3px; text-transform: uppercase; letter-spacing: .04em; }
+.cfgh:first-child { margin-top: 0; }
+.cfgh small { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.cfgact { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; gap: 8px; }
+.cfgact span { color: var(--muted); font-size: 11px; }
+.cfgact button { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 6px 14px;
+  cursor: pointer; font: 600 12px Inter, sans-serif; }
+table.nofx .fx { display: none; }
+.state { margin-left: auto; display: flex; gap: 10px; align-items: center; color: var(--muted); font-size: 12px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); display: inline-block; }
+.dot.live { background: var(--up); box-shadow: 0 0 0 0 var(--up); animation: pulse 1.6s infinite; }
+.dot.bad { background: var(--down); }
+@keyframes pulse { 0% { box-shadow: 0 0 0 0 rgba(29,181,132,.6); } 70% { box-shadow: 0 0 0 7px rgba(29,181,132,0); } 100% { box-shadow: 0 0 0 0 rgba(29,181,132,0); } }
+.sess { font: 600 11px var(--mono); padding: 2px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.main { flex: 1; display: flex; gap: 8px; min-height: 0; }
+.board { flex: 1; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font: 12px var(--mono); }
+thead th { position: sticky; background: var(--head); color: var(--muted); font: 600 11px Inter, sans-serif;
+  padding: 4px 4px; border-bottom: 1px solid var(--line); white-space: nowrap; z-index: 2; }
+thead tr.g th { top: 0; text-align: center; border-right: 1px solid var(--line); }
+thead tr.c th { top: 23px; text-align: right; }
+thead tr.c th:first-child, td:first-child { text-align: left; }
+td { padding: 3px 4px; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); }
+td:first-child { position: sticky; left: 0; background: var(--panel); font-weight: 700; z-index: 1; cursor: pointer; }
+td.sep, th.sep { border-left: 1px solid var(--line); }
+td.ex { color: var(--muted); font-size: 11px; text-align: left; }
+td.ref { color: var(--ref); } td.ce { color: var(--ce); } td.fl { color: var(--fl); }
+.t-ce { color: var(--ce); } .t-fl { color: var(--fl); } .t-ref { color: var(--ref); }
+.t-up { color: var(--up); } .t-down { color: var(--down); }
+td.mid { background: var(--mid); font-weight: 700; }
+tr:hover td { background: var(--hover); }
+tr.sel td { background: var(--sel); }
+.tape { width: 268px; flex: none; display: flex; flex-direction: column; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; min-height: 0; }
+.tape h3 { margin: 0; padding: 8px 10px; font: 600 12px Inter, sans-serif; color: var(--muted);
+  border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; }
+.tape h3 a { color: var(--accent2); cursor: pointer; font-weight: 500; }
+.tlist { overflow: auto; flex: 1; font: 12px var(--mono); }
+.tr span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr .tm { overflow: visible; text-overflow: clip; }
+.tr { display: grid; grid-template-columns: 62px minmax(0, 1fr) 46px 60px 18px; gap: 3px; padding: 3px 6px;
+  border-bottom: 1px solid var(--line); align-items: center; }
+.tr .m { font-weight: 700; } .tr .q { text-align: right; } .tr .p { text-align: right; } .tr .tm { color: var(--muted); }
+.sd { font: 700 10px Inter, sans-serif; text-align: center; border-radius: 4px; padding: 1px 0; }
+.sd.B { background: rgba(29,181,132,.18); color: var(--up); } .sd.S { background: rgba(232,96,106,.18); color: var(--down); }
+.overlay { position: absolute; inset: 0; display: none; align-items: center; justify-content: center;
+  background: var(--bg); color: var(--muted); text-align: center; padding: 24px; z-index: 10; font-size: 14px; }
+.overlay b { color: var(--text); }
+.foot { color: var(--muted); font-size: 11px; display: flex; justify-content: space-between; }
+/* ----- Đặt lệnh giả lập ----- */
+.side { width: 350px; flex: none; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+.detail { flex: none; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; padding: 10px; }
+.detail-head { display: flex; align-items: center; gap: 7px; margin-bottom: 5px; }
+.detail-head strong { font: 700 18px var(--mono); }
+.detail-head span { color: var(--muted); font-size: 11px; }
+.detail-head button { margin-left: auto; }
+.detail-price { display: flex; align-items: baseline; gap: 10px; font: 600 12px var(--mono); }
+.detail-price b { font-size: 24px; }
+.detail-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; margin: 9px 0 0; }
+.detail-grid div { display: flex; justify-content: space-between; gap: 6px; font: 11px var(--mono); }
+.detail-grid dt { color: var(--muted); } .detail-grid dd { margin: 0; }
+.detail-note { color: var(--muted); font-size: 11px; margin: 6px 0 0; }
+/* Dữ liệu cuối phiên ngoài giờ, biểu đồ nến ngày */
+.ssi-warn { display: none; margin: 4px 0; padding: 6px 10px; border-radius: 6px; font-size: 12px; color: var(--text);
+  border: 1px solid var(--down); background: color-mix(in srgb, var(--down) 14%, transparent); }
+.eod-badge { margin-left: 6px; padding: 1px 7px; border-radius: 6px; background: var(--sel); color: var(--text); font-size: 11px; }
+.candles { width: 100%; height: 150px; display: block; margin-top: 8px; }
+/* Thanh phòng phát lại (chỉ hiện khi bảng nối dịch vụ phát lại) */
+.replay { display: none; align-items: center; gap: 8px; flex-wrap: wrap; padding: 7px 10px;
+  background: var(--panel); border: 1px solid var(--accent); border-radius: 10px; }
+.replay.on { display: flex; }
+.replay .tag { font: 700 12px Inter, sans-serif; color: var(--accent); }
+.replay .clk { font: 700 18px var(--mono); }
+.replay .st { color: var(--muted); font-size: 12px; }
+.replay button, .replay select { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 5px 10px; cursor: pointer; font: 600 12px Inter, sans-serif; }
+.replay button:hover { border-color: var(--accent); }
+.replay button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.replay button.main { background: var(--accent); color: #fff; border-color: var(--accent); min-width: 92px; }
+.replay .speeds { display: flex; gap: 3px; }
+.replay .msg { flex-basis: 100%; color: var(--muted); font-size: 11px; }
+.replay .msg:empty { display: none; }
+.replay button:disabled, .replay select:disabled { opacity: .45; cursor: not-allowed; border-color: var(--line); }
+/* Nút mốc trong phiên */
+.replay .marks { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+.replay .marks:empty { display: none; }
+.replay .marks .lbl { color: var(--muted); font-size: 11px; margin-right: 2px; }
+.replay .marks button.mk { font-size: 11px; padding: 3px 9px; }
+.replay .marks button.mk.qua { color: var(--muted); }
+.replay .marks button.mk.tai { border-color: var(--accent); color: var(--accent); opacity: 1; }
+.replay .marks .lunch { font-size: 11px; color: var(--muted); padding: 3px 8px; border: 1px dashed var(--line); border-radius: 8px; }
+/* Hộp nhắc "Sang phiên sau" khi còn lệnh chờ, hộp báo kết quả chạy nhanh */
+.rpdlg { max-width: 600px; width: calc(100% - 32px); background: var(--panel); color: var(--text);
+  border: 1px solid var(--accent); border-radius: 12px; padding: 16px 18px; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+.rpdlg::backdrop { background: rgba(0,0,0,.5); }
+.rpdlg h3 { margin: 0 0 8px; font: 700 15px Inter, sans-serif; }
+.rpdlg p { margin: 8px 0 4px; font-size: 13px; line-height: 1.45; }
+.rpdlg ul { margin: 4px 0 6px; padding-left: 20px; }
+.rpdlg li { margin: 3px 0; font-size: 13px; line-height: 1.45; }
+.rpdlg li.ord { font-family: var(--mono); font-size: 12px; }
+.rpdlg .note { color: var(--muted); font-size: 12px; }
+.rpdlg .act { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 14px; }
+.rpdlg .act button { border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 8px;
+  padding: 7px 14px; font-weight: 600; cursor: pointer; }
+.rpdlg .act button:hover { border-color: var(--accent); }
+.rpdlg .act button.main { background: var(--accent); color: #fff; border-color: var(--accent); }
+.candles line, .candles rect { shape-rendering: crispEdges; }
+.candles .up { fill: var(--up); stroke: var(--up); }
+.candles .down { fill: var(--down); stroke: var(--down); }
+.candles text { fill: var(--muted); font: 10px var(--mono); }
+.ticket[hidden], .detail[hidden] { display: none; }
+.side .ticket { flex: none; }
+.side .tape { width: auto; flex: 1; min-height: 120px; }
+.ticket { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 9px 10px; }
+.ticket.buy { border-color: color-mix(in srgb, var(--up) 55%, var(--line)); }
+.ticket.sell { border-color: color-mix(in srgb, var(--down) 55%, var(--line)); }
+.tk-head { display: flex; align-items: baseline; gap: 6px; }
+.tk-head input { width: 92px; font: 700 16px var(--mono); padding: 3px 7px; text-transform: uppercase; }
+.tk-head .ex { color: var(--muted); font-size: 11px; }
+.tk-head .lp { margin-left: auto; font: 700 15px var(--mono); }
+.tk-ref { display: flex; gap: 8px; font: 11px var(--mono); color: var(--muted); margin: 3px 0 6px; }
+.tk-ref b { font-weight: 600; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin-bottom: 6px; }
+.seg button { border: 0; background: none; color: var(--muted); padding: 6px; font: 700 12px Inter, sans-serif; cursor: pointer; }
+.seg button.b.on { background: var(--up); color: #fff; } .seg button.s.on { background: var(--down); color: #fff; }
+.tk-row { display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; margin: 5px 0; }
+.tk-row label { color: var(--muted); font-size: 12px; }
+.tk-row select, .tk-row input { width: 100%; padding: 5px 7px; font: 13px var(--mono); }
+.tk-row[hidden] { display: none; }
+.tk-row .tk-check { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.tk-row .tk-check input { width: auto; margin: 0; }
+.tk-row .tk-check label { color: var(--text); cursor: pointer; }
+.stepper { display: grid; grid-template-columns: 28px 1fr 28px; gap: 3px; }
+.stepper button, .mini { background: var(--head); border: 1px solid var(--line); color: var(--text); border-radius: 7px;
+  cursor: pointer; font: 700 13px Inter, sans-serif; }
+.stepper input { text-align: center; }
+.mini { font-size: 11px; padding: 2px 7px; }
+.guide { color: var(--muted); font-size: 11px; line-height: 1.35; margin: 2px 0 5px 68px; }
+.tk-book { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 6px; font: 12px var(--mono); margin: 6px 0; }
+.tk-book div { display: flex; justify-content: space-between; padding: 2px 5px; border-radius: 5px; cursor: pointer; }
+.tk-book div:hover { background: var(--hover); outline: 1px solid var(--line); }
+.tk-book .h { color: var(--muted); font: 600 10px Inter, sans-serif; cursor: default; }
+.tk-book .h:hover { background: none; outline: 0; }
+.tk-est { font: 11.5px var(--mono); color: var(--muted); display: grid; grid-template-columns: 1fr auto; gap: 1px 8px; margin: 4px 0 7px; }
+.tk-est b { color: var(--text); font-weight: 600; text-align: right; }
+/* Tỷ trọng tiền của bạn / tiền vay. Màu nhấn, không dùng xanh/đỏ để khỏi lẫn với tăng/giảm;
+   luôn có số và % đi kèm nên không phụ thuộc màu. */
+.tk-est .mg-sep { grid-column: 1 / -1; border-top: 1px dashed var(--line); margin: 4px 0 2px; }
+.tk-est .mg-bar { grid-column: 1 / -1; display: flex; height: 8px; border-radius: 4px; overflow: hidden;
+  background: var(--line); margin: 2px 0; }
+.tk-est .mg-bar .own { background: var(--accent2); } .tk-est .mg-bar .loan { background: var(--accent); }
+.tk-est .mg-key { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+.tk-est .mg-note { grid-column: 1 / -1; font-size: 11px; }
+.tk-est .mg-warn { color: var(--down); }
+.go { width: 100%; border: 0; border-radius: 9px; padding: 8px; color: #fff; font: 700 13px Inter, sans-serif; cursor: pointer; }
+.go.buy { background: var(--up); } .go.sell { background: var(--down); }
+.go:disabled { opacity: .5; cursor: wait; }
+.tk-msg { font-size: 11.5px; margin-top: 6px; line-height: 1.35; min-height: 15px; }
+.tk-msg.ok { color: var(--up); } .tk-msg.err { color: var(--down); }
+.tk-amend { display: none; font-size: 11px; color: var(--accent2); margin-bottom: 4px; justify-content: space-between; }
+.tk-amend a { cursor: pointer; text-decoration: underline; }
+td.pick { cursor: copy; }
+.dock { height: 232px; flex: none; display: flex; flex-direction: column; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; min-height: 0; }
+.dock-head { display: flex; align-items: center; gap: 4px; padding: 5px 8px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.dock-head button.t { background: none; border: 0; color: var(--muted); padding: 5px 10px; cursor: pointer; font: 600 12px Inter, sans-serif; border-radius: 7px; }
+.dock-head button.t.on { background: var(--head); color: var(--text); }
+.chips { margin-left: auto; display: flex; gap: 14px; font: 12px var(--mono); color: var(--muted); flex-wrap: wrap; }
+.chips b { color: var(--text); font-weight: 700; margin-left: 4px; }
+.dock-body { overflow: auto; flex: 1; }
+.dock table { font-size: 12px; }
+.dock th { position: sticky; top: 0; text-align: right; }
+.dock td, .dock th { padding: 3px 8px; }
+.dock td:first-child, .dock th:first-child { position: static; text-align: left; }
+.dock .act { display: flex; gap: 4px; justify-content: flex-end; }
+.empty { color: var(--muted); padding: 18px; text-align: center; font-size: 12.5px; }
+.acct { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; padding: 10px; }
+.acct div { background: var(--head); border-radius: 8px; padding: 7px 10px; }
+.acct span { display: block; color: var(--muted); font-size: 11px; }
+.acct b { font: 700 15px var(--mono); }
+.reset { display: flex; gap: 6px; align-items: center; padding: 0 10px 10px; flex-wrap: wrap; color: var(--muted); font-size: 12px; }
+.reset input { width: 140px; padding: 4px 7px; font: 12px var(--mono); }
+.badge { font: 700 10px Inter, sans-serif; padding: 1px 6px; border-radius: 5px; }
+.badge.OPEN, .badge.PARTIAL { background: rgba(245,176,33,.18); color: var(--ref); }
+.badge.FILLED { background: rgba(29,181,132,.18); color: var(--up); }
+.badge.CANCELLED, .badge.EXPIRED { background: var(--head); color: var(--muted); }
+@media (max-width: 1100px) { .side { width: 310px; } .workspace-nav .hint { display: none; } }
+@media (max-width: 900px) {
+  html, body { overflow: auto; } .wrap { height: auto; min-height: 100vh; }
+  .main { flex-direction: column; flex: none; } .board { flex: none; height: 380px; }
+  .side { width: auto; overflow: visible; } .side .tape { flex: none; height: 220px; }
+  input[type=search] { width: 150px; } .dock { height: 260px; } .foot { flex-wrap: wrap; }
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <nav class="workspace-nav" id="workspaceNav" aria-label="Chức năng bảng điện">
+    <button class="on" data-view="board" aria-pressed="true">Bảng điện</button>
+    <button data-view="detail" aria-pressed="false">Chi tiết mã</button>
+    <button data-view="orders" aria-pressed="false">Sổ lệnh</button>
+    <button data-view="pos" aria-pressed="false">Danh mục</button>
+    <button data-view="acct" aria-pressed="false">Tài khoản giả lập</button>
+    <span class="hint">Bấm mã để xem chi tiết · bấm giá để điền lệnh</span>
+  </nav>
+  <div class="replay" id="replayBar" role="region" aria-label="Điều khiển phát lại">
+    <span class="tag">⏪ Đang phát lại dữ liệu phiên <span id="rpDay">—</span></span>
+    <span class="clk" id="rpClock">--:--:--</span>
+    <span class="st" id="rpState"></span>
+    <button class="main" id="rpPlay" title="Phát / tạm dừng. Tạm dừng để đặt lệnh thong thả.">▶ Phát</button>
+    <span class="speeds" id="rpSpeeds" aria-label="Tốc độ phát lại"></span>
+    <button id="rpNext" title="Bỏ qua phần còn lại của phiên này và sang phiên đã ghi kế tiếp">Sang phiên sau ⏭</button>
+    <select id="rpBackDay" title="Chọn phiên: phiên phía sau thì nhảy tới; phiên đã phát thì quay về đầu phiên" aria-label="Chọn phiên"></select>
+    <button id="rpBack" title="Quay về đầu phiên đã chọn: tài khoản phát lại trở về đúng như lúc mở phiên đó">⏮ Về đầu phiên</button>
+    <span class="st" id="rpInfo"></span>
+    <div class="marks" id="rpMarks" role="group" aria-label="Nhảy tới mốc trong phiên"></div>
+    <div class="msg" id="rpMsg"></div>
+  </div>
+  <div class="top" id="indices"></div>
+  <div class="bar">
+    <div class="tabs" id="tabs">
+      <button data-ex="" class="on">Tất cả</button><button data-ex="HOSE">HOSE</button>
+      <button data-ex="HNX">HNX</button><button data-ex="UPCOM">UPCoM</button>
+    </div>
+    <input type="search" id="q" placeholder="Tìm mã: SSI, HPG hoặc VC…" autocomplete="off">
+    <select id="sort" title="Sắp xếp">
+      <option value="s">Theo mã</option><option value="vol">KL lớn nhất</option>
+      <option value="val">Giá trị lớn nhất</option><option value="up">Tăng mạnh nhất</option>
+      <option value="down">Giảm mạnh nhất</option>
+    </select>
+    <label class="chk"><input type="checkbox" id="traded"> Chỉ mã đã khớp</label>
+    <div class="cfgwrap">
+      <button class="cfgbtn" id="cfgBtn" title="Chọn loại dữ liệu kéo về và hiển thị">⚙ Dữ liệu</button>
+      <div class="cfg" id="cfg">
+        <div class="cfgh">Sàn <small>tắt = không kéo từ SSI</small></div>
+        <div id="cfgEx"></div>
+        <div class="cfgh">Loại chứng khoán <small>tắt = bỏ ngay khi nhận</small></div>
+        <div id="cfgKinds"></div>
+        <div class="cfgh">Khác</div>
+        <label><input type="checkbox" id="cfgFx"> Khối ngoại (kênh room)</label>
+        <div class="cfgact"><span id="cfgMsg"></span><button id="cfgApply">Áp dụng</button></div>
+      </div>
+    </div>
+    <div class="state"><span id="sessions"></span><span><span class="dot" id="dot"></span> <span id="stt">Đang nối…</span></span></div>
+  </div>
+  <div class="ssi-warn" id="ssiWarn"></div>
+  <div class="main">
+    <div class="board" id="board">
+      <table>
+        <thead>
+          <tr class="g"><th></th><th colspan="3">Giá</th><th colspan="6" class="sep">Bên mua</th>
+            <th colspan="4" class="sep">Khớp lệnh</th><th colspan="6" class="sep">Bên bán</th>
+            <th colspan="4" class="sep">Trong ngày</th><th colspan="2" class="sep fx">Nước ngoài</th></tr>
+          <tr class="c"><th>Mã</th><th>TC</th><th>Trần</th><th>Sàn</th>
+            <th class="sep">G3</th><th>KL3</th><th>G2</th><th>KL2</th><th>G1</th><th>KL1</th>
+            <th class="sep">Giá</th><th>KL</th><th>+/-</th><th>%</th>
+            <th class="sep">G1</th><th>KL1</th><th>G2</th><th>KL2</th><th>G3</th><th>KL3</th>
+            <th class="sep">Cao</th><th>Thấp</th><th>Tổng KL</th><th>GT (tỷ)</th>
+            <th class="sep fx">Mua</th><th class="fx">Bán</th></tr>
+        </thead>
+        <tbody id="tb"></tbody>
+      </table>
+    </div>
+    <div class="side">
+      <section class="detail" id="detail" aria-label="Chi tiết mã đang chọn">
+        <div class="detail-head"><strong id="detailSymbol">Chi tiết mã</strong><span id="detailExchange"></span>
+          <button class="mini" id="detailClose" hidden aria-label="Đóng chi tiết mã">Đóng</button></div>
+        <div id="detailContent"><p class="detail-note">Thấy mã muốn tìm hiểu? Bấm mã trên bảng để xem giá, bên mua/bán và các lần khớp ngay tại đây.</p></div>
+      </section>
+      <div class="ticket buy" id="ticket" hidden>
+        <div class="tk-amend" id="tkAmend"><span id="tkAmendText"></span><a id="tkAmendCancel">Thôi sửa</a></div>
+        <div class="tk-head">
+          <input id="tkSym" placeholder="Mã" maxlength="12" autocomplete="off" title="Gõ mã hoặc bấm vào bảng">
+          <span class="ex" id="tkEx"></span><span class="lp" id="tkLast"></span>
+        </div>
+        <div class="tk-ref" id="tkRef"></div>
+        <div class="seg"><button class="b on" id="tkBuy">MUA</button><button class="s" id="tkSell">BÁN</button></div>
+        <div class="tk-row"><label>Loại lệnh</label><select id="tkType"></select></div>
+        <div class="guide" id="tkGuide"></div>
+        <div class="tk-row"><label>Giá</label>
+          <div class="stepper"><button id="tkPm">−</button><input id="tkPrice" inputmode="decimal" autocomplete="off"><button id="tkPp">+</button></div></div>
+        <div class="tk-row"><label>Khối lượng</label>
+          <div class="stepper"><button id="tkQm">−</button><input id="tkQty" inputmode="numeric" value="100" autocomplete="off"><button id="tkQp">+</button></div></div>
+        <div class="tk-row" id="tkMgRow" hidden><label>Margin</label>
+          <div class="tk-check"><input type="checkbox" id="tkMg"><label for="tkMg">Dùng tiền vay</label>
+            <span class="guide" id="tkMgInfo" style="margin:0"></span></div></div>
+        <div class="tk-row"><label></label><div><button class="mini" id="tkMax">Tối đa</button> <span class="guide" id="tkMaxInfo" style="margin:0"></span></div></div>
+        <div class="tk-book" id="tkBook"></div>
+        <div class="tk-est" id="tkEst"></div>
+        <button class="go buy" id="tkGo">ĐẶT MUA</button>
+        <div class="tk-msg" id="tkMsg"></div>
+      </div>
+      <div class="tape">
+        <h3><span id="tapeTitle">Khớp lệnh toàn thị trường</span><a id="clearSel" style="display:none">Bỏ chọn</a></h3>
+        <div class="tlist" id="tape"></div>
+      </div>
+    </div>
+  </div>
+  <div class="dock">
+    <div class="dock-head">
+      <button class="t on" data-tab="orders" id="tabOrders">Lệnh trong ngày</button>
+      <button class="t" data-tab="pos" id="tabPos">Danh mục</button>
+      <button class="t" data-tab="acct">Tài khoản</button>
+      <div class="chips" id="chips"></div>
+    </div>
+    <div class="dock-body" id="dockBody"><div class="empty">Đang nối bàn giao dịch giả lập…</div></div>
+  </div>
+  <div class="foot"><span>Giá: nghìn đồng · KL: cổ phiếu · Dữ liệu SSI FastConnect, chỉ hiển thị · <b>Mọi lệnh là GIẢ LẬP</b>, không gửi tới sàn</span><span id="upd"></span></div>
+</div>
+<dialog class="rpdlg" id="rpDlg" aria-labelledby="rpDlgTitle"><h3 id="rpDlgTitle"></h3><div id="rpDlgBody"></div><div class="act" id="rpDlgAct"></div></dialog>
+<div class="overlay" id="overlay"><div><b>Chưa có kết nối trực tiếp.</b><br><br>Bấm <b>"Bật kết nối SSI"</b> phía trên bảng.<br>Bảng sẽ tự nối khi dịch vụ chạy.</div></div>
+<script>
+(() => {
+  const PORT = __PORT__;
+  const REPLAY = "__MODE__" === "replay";   // bảng nối phòng phát lại thay vì dịch vụ trực tiếp
+  if (REPLAY) {
+    document.getElementById("overlay").innerHTML = "<div><b>Phòng phát lại chưa chạy.</b><br><br>Bấm <b>\"Mở phòng phát lại\"</b> phía trên bảng.<br>Bảng sẽ tự nối khi dịch vụ chạy.</div>";
+    document.querySelector(".foot span").innerHTML = "Giá: nghìn đồng · KL: cổ phiếu · <b>Phát lại</b> dữ liệu SSI đã ghi (HOSE), không phải trực tiếp · <b>Mọi lệnh là GIẢ LẬP</b>";
+  }
+  const root = document.documentElement;
+  const FLASH = { up: "", down: "", same: "" };
+  function readFlash() {
+    const css = getComputedStyle(root);
+    FLASH.up = css.getPropertyValue("--up").trim();
+    FLASH.down = css.getPropertyValue("--down").trim();
+    FLASH.same = css.getPropertyValue("--flash-same").trim();
+  }
+  // Theo nền thật của trang Streamlit (khung nhúng cùng nguồn nên đọc được trang cha). Không đọc
+  // được thì theo lựa chọn Python gửi sang, rồi theo cài đặt hệ điều hành.
+  function parentIsDark() {
+    try {
+      const doc = window.parent.document;
+      const app = doc.querySelector(".stApp") || doc.body;
+      const m = getComputedStyle(app).backgroundColor.match(/\d+(\.\d+)?/g);
+      if (!m || m.length < 3) return null;
+      const [r, g, b] = m.map(Number);
+      return (0.2126 * r + 0.7152 * g + 0.0722 * b) < 128;
+    } catch (e) { return null; }
+  }
+  function syncTheme() {
+    let dark = parentIsDark();
+    if (dark === null) dark = "__THEME__" === "dark" ||
+      ("__THEME__" !== "light" && window.matchMedia("(prefers-color-scheme: dark)").matches);
+    const want = dark ? "dark" : "light";
+    if (root.dataset.theme !== want) { root.dataset.theme = want; readFlash(); }
+  }
+  syncTheme();
+  setInterval(syncTheme, 700);
+  // Cột hiển thị: [khóa dữ liệu, loại]. p = giá (tô theo TC/trần/sàn), v = KL (màu theo giá bên cạnh)
+  const SHOW = [
+    ["s", "sym"], ["ref", "ref"], ["ce", "ce"], ["fl", "fl"],
+    ["b3", "p"], ["bv3", "v:b3"], ["b2", "p"], ["bv2", "v:b2"], ["b1", "p"], ["bv1", "v:b1"],
+    ["p", "pm"], ["q", "v:p"], ["chg", "chg"], ["pct", "pct"],
+    ["a1", "p"], ["av1", "v:a1"], ["a2", "p"], ["av2", "v:a2"], ["a3", "p"], ["av3", "v:a3"],
+    ["h", "p"], ["l", "p"], ["vol", "v"], ["val", "bn"], ["fb", "v"], ["fs", "v"],
+  ];
+  const SEP = new Set(["b3", "p", "a1", "h", "fb"]);
+  // Ô giá bấm được để đặt lệnh: giá bên bán → MUA ở giá đó; giá bên mua → BÁN ở giá đó.
+  const PICK = { a1: "BUY", a2: "BUY", a3: "BUY", b1: "SELL", b2: "SELL", b3: "SELL" };
+  let cols = [], ci = {};
+  const rows = new Map();      // mã → {d: dữ liệu, tr, td: {khóa: ô}, txt: {khóa: chữ đang hiện}}
+  let filter = { ex: "", q: [], traded: false, sort: "s" }, selected = null;
+  let tapeAll = [];            // các lần khớp gần nhất, mới nhất trước
+  const tb = document.getElementById("tb"), tapeEl = document.getElementById("tape");
+  const nf2 = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const nf0 = new Intl.NumberFormat("en-US");
+
+  const val = (d, k) => {
+    if (k === "chg") return d[ci.p] != null && d[ci.ref] != null ? d[ci.p] - d[ci.ref] : null;
+    if (k === "pct") return d[ci.p] != null && d[ci.ref] ? (d[ci.p] - d[ci.ref]) / d[ci.ref] * 100 : null;
+    return d[ci[k]];
+  };
+  const tone = (price, d) => {
+    if (price == null) return "";
+    const ref = d[ci.ref], ce = d[ci.ce], fl = d[ci.fl];
+    if (ref == null) return "";
+    if (ce != null && price >= ce) return "t-ce";
+    if (fl != null && price <= fl) return "t-fl";
+    if (price === ref) return "t-ref";
+    return price > ref ? "t-up" : "t-down";
+  };
+  const fmt = (x, kind) => {
+    if (x == null) return "";
+    if (kind === "pct") return (x > 0 ? "+" : "") + x.toFixed(2) + "%";
+    if (kind === "chg") return (x > 0 ? "+" : "") + nf2.format(x / 1000);
+    if (kind === "bn") return nf2.format(x / 1e9);
+    if (kind.startsWith("v")) return nf0.format(x);
+    return nf2.format(x / 1000);
+  };
+  const kindOf = (k) => SHOW.find((s) => s[0] === k)[1];
+
+  function cellTone(d, key, kind) {
+    if (kind === "sym" || kind === "pm" || kind === "chg" || kind === "pct") return tone(d[ci.p], d);
+    if (kind === "p") return tone(val(d, key), d);
+    if (kind.startsWith("v:")) return tone(val(d, kind.slice(2)), d);
+    return "";
+  }
+
+  function makeRow(d) {
+    const tr = document.createElement("tr"), td = {}, txt = {};
+    for (const [key, kind] of SHOW) {
+      const c = document.createElement("td");
+      if (kind === "ex") c.className = "ex";
+      else if (kind === "ref" || kind === "ce" || kind === "fl") c.className = kind;
+      if (SEP.has(key)) c.classList.add("sep");
+      if (key === "fb" || key === "fs") c.classList.add("fx");
+      if (PICK[key]) { c.classList.add("pick"); c.title = PICK[key] === "BUY" ? "Bấm để đặt MUA ở giá này" : "Bấm để đặt BÁN ở giá này"; }
+      c.dataset.k = key;
+      if (key === "p") c.classList.add("mid");
+      tr.appendChild(c); td[key] = c; txt[key] = null;
+    }
+    const sym = d[ci.s];
+    td.s.title = (d[ci.ex] === "UPCOM" ? "UPCoM" : d[ci.ex]) + " · bấm để mở chi tiết mua/bán";
+    td.s.tabIndex = 0; td.s.setAttribute("role", "button");
+    td.s.setAttribute("aria-label", "Xem chi tiết " + sym);
+    td.s.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSymbol(sym); }
+    });
+    tr.addEventListener("click", (e) => {
+      const key = e.target.closest("td")?.dataset.k;
+      const row = rows.get(sym);
+      if (PICK[key] && row && val(row.d, key) != null) {   // bấm giá bên bán → MUA, bên mua → BÁN
+        openSymbol(sym, PICK[key], val(row.d, key));
+      } else {
+        openSymbol(sym);
+      }
+    });
+    const r = { d, tr, td, txt };
+    paint(r, null);
+    return r;
+  }
+
+  // Cập nhật chữ + màu từng ô; old != null thì nháy những ô vừa đổi.
+  function paint(r, old) {
+    const d = r.d;
+    for (const [key, kind] of SHOW) {
+      let text;
+      if (kind === "sym") text = d[ci.s];
+      else if (kind === "ex") text = d[ci.ex] === "UPCOM" ? "UPCoM" : d[ci.ex];
+      else text = fmt(val(d, key), kind === "ref" || kind === "ce" || kind === "fl" || kind === "p" || kind === "pm" ? "p" : kind);
+      const c = r.td[key];
+      if (text !== r.txt[key]) {
+        c.textContent = text; r.txt[key] = text;
+        if (old && kind !== "ex" && kind !== "sym") {
+          const before = val(old, key), after = val(d, key);
+          let col = FLASH.same;
+          if ((kind === "p" || kind === "pm") && before != null && after != null)
+            col = after > before ? FLASH.up : after < before ? FLASH.down : FLASH.same;
+          c.animate([{ backgroundColor: col }, { backgroundColor: "transparent" }],
+                    { duration: 900, easing: "ease-out" });
+        }
+      }
+      const t = cellTone(d, key, kind);
+      const base = c.className.replace(/\bt-\w+\b/g, "").trim();
+      const next = t ? (base + " " + t).trim() : base;
+      if (c.className !== next) c.className = next;
+    }
+  }
+
+  function visible(d) {
+    if (filter.ex && d[ci.ex] !== filter.ex) return false;
+    if (filter.traded && d[ci.p] == null) return false;
+    if (filter.q.length && !filter.q.some((q) => d[ci.s].startsWith(q))) return false;
+    return true;
+  }
+
+  function sortKey(d) {
+    const s = filter.sort;
+    if (s === "vol") return -(d[ci.vol] || 0);
+    if (s === "val") return -(d[ci.val] || 0);
+    if (s === "up") return -(val(d, "pct") ?? -1e9);
+    if (s === "down") return val(d, "pct") ?? 1e9;
+    return 0;
+  }
+
+  function relayout() {
+    const list = [...rows.values()];
+    if (filter.sort === "s") list.sort((a, b) => (a.d[ci.s] < b.d[ci.s] ? -1 : 1));
+    else list.sort((a, b) => sortKey(a.d) - sortKey(b.d) || (a.d[ci.s] < b.d[ci.s] ? -1 : 1));
+    const frag = document.createDocumentFragment();
+    for (const r of list) { r.tr.style.display = visible(r.d) ? "" : "none"; frag.appendChild(r.tr); }
+    tb.appendChild(frag);
+  }
+
+  function select(sym) {
+    selected = sym;
+    for (const r of rows.values()) r.tr.classList.toggle("sel", r.d[ci.s] === sym);
+    document.getElementById("tapeTitle").textContent = sym ? "Khớp lệnh " + sym : "Khớp lệnh toàn thị trường";
+    document.getElementById("clearSel").style.display = sym ? "" : "none";
+    renderTape();
+  }
+
+  // Mọi lối chọn mã đều đi qua đây: bảng, khớp lệnh, danh mục, sổ lệnh và ô nhập.
+  // Chọn mã chỉ mở thông tin/điền phiếu; không gửi yêu cầu đặt lệnh.
+  function openSymbol(sym, side, price) {
+    if (!sym) return;
+    select(sym); ticketPick(sym, side, price);
+    document.getElementById("ticket").hidden = false;
+    renderDetail(); activateWorkspace("detail");
+    document.getElementById("detail").scrollIntoView({ block: "nearest" });
+  }
+
+  function renderDetail() {
+    const sym = tk.sym, r = rows.get(sym);
+    $("detailSymbol").textContent = sym || "Chi tiết mã";
+    $("detailExchange").textContent = r ? (r.d[ci.ex] === "UPCOM" ? "UPCoM" : r.d[ci.ex]) : "";
+    $("detailClose").hidden = !sym;
+    if (!r) {
+      $("detailContent").innerHTML = `<p class="detail-note">${sym ? "Mã đang chọn không có trong dữ liệu hiện tại (có thể đang bị ẩn)." : "Bấm mã trên bảng để xem chi tiết giá và bên mua/bán, không cần nhập mã."}</p>`;
+      return;
+    }
+    const d = r.d, cls = tone(d[ci.p], d);
+    const item = (label, value, color = "") => `<div><dt>${label}</dt><dd class="${color}">${value || "—"}</dd></div>`;
+    $("detailContent").innerHTML = `<div class="detail-price ${cls}"><b>${fmt(d[ci.p], "p") || "—"}</b><span>${fmt(val(d, "chg"), "chg")} ${fmt(val(d, "pct"), "pct")}</span></div>` +
+      `<dl class="detail-grid">` + item("Mở cửa", fmt(d[ci.o], "p")) + item("Tổng KL", fmt(d[ci.vol], "v")) +
+      item("Cao nhất", fmt(d[ci.h], "p"), tone(d[ci.h], d)) + item("Thấp nhất", fmt(d[ci.l], "p"), tone(d[ci.l], d)) +
+      item("GT khớp (tỷ)", fmt(d[ci.val], "bn")) + item("KL lần cuối", fmt(d[ci.q], "v")) +
+      item("NN mua (CP)", fmt(d[ci.fb], "v")) + item("NN bán (CP)", fmt(d[ci.fs], "v")) + `</dl>` +
+      (eodDate ? `<p class="detail-note"><span class="eod-badge">Cuối phiên ${esc(eodDay(eodDate))}</span> ngoài giờ: số trên là dữ liệu lúc hết phiên, không phải trực tiếp.</p>` : "") +
+      (fillShown() ? `<p class="detail-note">Phiên này máy chỉ ghi tới ${esc(eodFill.recorded_to)}: giá và KL cuối ngày lấy lại từ SSI sau phiên; dư mua/bán lúc đóng cửa không có nên để trống.</p>` : "") +
+      dailyChart(sym) +
+      `<p class="detail-note">Giá: nghìn đồng · KL: cổ phiếu. Ô — là chưa có dữ liệu. Chọn MUA/BÁN ở phiếu dưới; chỉ gửi lệnh giả lập khi bấm ĐẶT.</p>`;
+  }
+
+  // ----- Biểu đồ nến ngày (SSI REST qua dịch vụ, có lưu đệm). Hỏi một lần mỗi mã mỗi 10 phút. -----
+  let eodDate = null;
+  const eodDay = (iso) => iso ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}` : "";
+  // Phiên ghi thiếu → dịch vụ lấy lại giá cuối ngày qua SSI REST, báo tiến độ trong status.eod_fill.
+  let eodFill = null;
+  const fillShown = () => !!(eodDate && eodFill && eodFill.day === eodDate);
+  function fillBadge() {
+    if (!fillShown()) return "";
+    const f = eodFill, n = (f.done || 0) + (f.failed || 0), tip = `Phiên ${eodDay(f.day)} máy chỉ ghi tới ${f.recorded_to}. Giá và KL cuối ngày lấy lại từ SSI (REST) sau phiên; không có dư mua/bán, không lấy chứng quyền.`;
+    const text = f.state === "dang_bu" ? `Đang lấy lại giá cuối ngày ${n}/${f.total} mã`
+      : f.state === "xong" ? "Đã lấy lại giá cuối ngày từ SSI"
+      : f.state === "tam_dung" ? `Phiên ghi thiếu tới ${f.recorded_to} · đã lấy lại ${n}/${f.total} mã, mở lại bảng điện ngoài giờ để lấy tiếp`
+      : `Phiên ghi thiếu, dữ liệu tới ${f.recorded_to}`;
+    return ` <span class="eod-badge" title="${esc(tip)}">${esc(text)}</span>`;
+  }
+  const daily = new Map();   // mã → { at, bars, html, loading }
+  function dailyChart(sym) {
+    let c = daily.get(sym);
+    if (!c || (!c.loading && Date.now() - c.at > 600000)) {
+      c = { at: Date.now(), bars: c ? c.bars : null, html: c ? c.html : "", loading: true };
+      daily.set(sym, c);
+      send({ type: "daily_bars", symbol: sym }, (r) => {
+        c.loading = false; c.at = Date.now(); c.bars = r.bars || []; c.html = candleSvg(c.bars);
+        if (tk.sym === sym) renderDetail();
+      });
+    }
+    if (c.html) return c.html;
+    return `<p class="detail-note">${c.loading ? "Đang tải biểu đồ nến ngày…" : "Chưa có dữ liệu nến ngày cho mã này."}</p>`;
+  }
+  function candleSvg(bars) {
+    const list = (bars || []).filter((b) => b[4] > 0).slice(-60);
+    if (list.length < 2) return "";
+    const W = 300, H = 150, top = 6, bottom = 16, left = 2, right = 40;
+    const hi = Math.max(...list.map((b) => b[2] || b[4])), lo = Math.min(...list.map((b) => b[3] || b[4]));
+    const span = hi - lo || hi * 0.01 || 1;
+    const y = (p) => top + (hi - p) / span * (H - top - bottom);
+    const step = (W - left - right) / list.length, bw = Math.max(1, step * 0.6);
+    const k = (p) => (p >= 1000 ? (p / 1000).toFixed(2) : p.toFixed(2));
+    let s = `<svg class="candles" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Biểu đồ nến ngày">`;
+    list.forEach((b, i) => {
+      const [, o, h, l, c] = b, open = o || c, cls = c >= open ? "up" : "down";
+      const x = left + i * step + step / 2;
+      s += `<line class="${cls}" x1="${x}" x2="${x}" y1="${y(h || Math.max(open, c))}" y2="${y(l || Math.min(open, c))}"/>`;
+      const y1 = y(Math.max(open, c)), y2 = y(Math.min(open, c));
+      s += `<rect class="${cls}" x="${x - bw / 2}" y="${y1}" width="${bw}" height="${Math.max(1, y2 - y1)}"><title>${b[0]}: mở ${k(open)} cao ${k(h || c)} thấp ${k(l || c)} đóng ${k(c)}</title></rect>`;
+    });
+    const last = list[list.length - 1];
+    s += `<text x="${W - right + 3}" y="${top + 8}">${k(hi)}</text><text x="${W - right + 3}" y="${H - bottom}">${k(lo)}</text>`;
+    s += `<text x="${left}" y="${H - 3}">${eodDay(list[0][0].replaceAll("/", "-"))}</text><text x="${W - right - 30}" y="${H - 3}">${eodDay(last[0].replaceAll("/", "-"))}</text></svg>`;
+    return s + `<p class="detail-note">Nến ngày ${list.length} phiên gần nhất (SSI) · đóng cửa ${eodDay(last[0])} là ${k(last[4])}.</p>`;
+  }
+
+  function activateWorkspace(view) {
+    for (const b of document.querySelectorAll("#workspaceNav button")) {
+      b.classList.toggle("on", b.dataset.view === view);
+      b.setAttribute("aria-pressed", String(b.dataset.view === view));
+    }
+  }
+
+  function showDock(tab) {
+    dockTab = tab;
+    for (const b of document.querySelectorAll(".dock-head button.t")) b.classList.toggle("on", b.dataset.tab === tab);
+    renderDock(); activateWorkspace(tab);
+  }
+
+  function tapeNode(t, flash) {
+    const [tm, sym, price, vol, side] = t;
+    const r = rows.get(sym);
+    const div = document.createElement("div");
+    div.className = "tr";
+    div.innerHTML = `<span class="tm"></span><span class="m"></span><span class="p"></span><span class="q"></span><span></span>`;
+    const k = div.children;
+    k[0].textContent = tm; k[1].textContent = sym; k[2].textContent = fmt(price, "p");
+    k[1].tabIndex = 0; k[1].setAttribute("role", "button"); k[1].title = "Xem chi tiết " + sym;
+    k[1].style.cursor = "pointer";
+    k[1].addEventListener("click", () => openSymbol(sym));
+    k[1].addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") { e.preventDefault(); openSymbol(sym); }
+    });
+    k[3].textContent = nf0.format(vol);
+    if (r) { const t2 = tone(price, r.d); if (t2) { k[1].className = "m " + t2; k[2].className = "p " + t2; } }
+    if (side) { k[4].className = "sd " + side; k[4].textContent = side === "B" ? "M" : "B"; }
+    if (flash) div.animate([{ backgroundColor: "rgba(124,108,242,.30)" }, { backgroundColor: "transparent" }], { duration: 900 });
+    return div;
+  }
+  const tapeMatch = (t) => !selected || t[1] === selected;
+  function renderTape() {
+    tapeEl.textContent = "";
+    const frag = document.createDocumentFragment();
+    for (const t of tapeAll.filter(tapeMatch).slice(0, 120)) frag.appendChild(tapeNode(t, false));
+    tapeEl.appendChild(frag);
+  }
+  function pushTrades(list) {
+    if (!list.length) return;
+    tapeAll = list.slice().reverse().concat(tapeAll).slice(0, 2000);
+    const fresh = list.filter(tapeMatch).slice(-40).reverse();
+    for (let i = fresh.length - 1; i >= 0; i--) tapeEl.insertBefore(tapeNode(fresh[i], true), tapeEl.firstChild);
+    while (tapeEl.children.length > 120) tapeEl.lastChild.remove();
+  }
+
+  const indices = new Map();
+  function renderIndices(list) {
+    for (const x of list) indices.set(x[0], x);
+    const order = ["VNINDEX", "VN30", "HNXINDEX", "HNX30", "HNXUPCOMINDEX"];
+    const names = { HNXUPCOMINDEX: "UPCOM" };
+    const box = document.getElementById("indices");
+    box.textContent = "";
+    for (const code of order) {
+      const x = indices.get(code); if (!x) continue;
+      const [, v, c, pct, adv, dec, nc, ce, fl, tv] = x;
+      const cls = c > 0 ? "t-up" : c < 0 ? "t-down" : "t-ref";
+      const el = document.createElement("div"); el.className = "idx";
+      el.innerHTML = `<div class="n"></div><div class="v ${cls}"></div><div class="c ${cls}"></div><div class="b"></div>`;
+      el.children[0].textContent = names[code] || code;
+      el.children[1].textContent = nf2.format(v);
+      el.children[2].textContent = `${c > 0 ? "+" : ""}${nf2.format(c ?? 0)} (${pct > 0 ? "+" : ""}${(pct ?? 0).toFixed(2)}%)`;
+      el.children[3].innerHTML = `<span class="t-up">▲${adv ?? 0}</span> <span class="t-ref">■${nc ?? 0}</span> <span class="t-down">▼${dec ?? 0}</span> · ${tv ? nf2.format(tv / 1e9) + " tỷ" : ""}`;
+      box.appendChild(el);
+    }
+  }
+
+  function renderSessions(s) {
+    if (!s) return;
+    const el = document.getElementById("sessions"); el.textContent = "";
+    for (const ex of ["HOSE", "HNX", "UPCOM"]) {
+      if (!s[ex]) continue;
+      const b = document.createElement("span"); b.className = "sess";
+      // SSI báo HNX "C" từ 14:45; bàn giao dịch hiểu là PLO (effective_session) → hiện theo bàn giao dịch
+      const shown = deskMeta && deskMeta.sessions && deskMeta.sessions[ex] === "PLO" ? "PLO" : s[ex];
+      b.textContent = (ex === "UPCOM" ? "UPCoM" : ex) + " " + shown; el.appendChild(b); el.append(" ");
+    }
+  }
+
+  let lastMsg = 0, hubState = "";
+  // ----- phòng phát lại -----
+  // Dịch vụ gửi trạng thái phòng trong status.replay (~2 giây/lần và ngay sau mỗi lần bấm nút). Giữa hai
+  // gói, đồng hồ trên thanh tự chạy theo tốc độ để nhìn mượt; số liệu bảng vẫn chỉ theo gói của dịch vụ.
+  let rp = null, rpAt = 0;
+  const RP_STATES_RUN = new Set(["dang_phat"]);
+  function rpClockNow() {
+    if (!rp) return null;
+    const base = new Date(rp.clock).getTime();
+    const run = RP_STATES_RUN.has(rp.state) && !rp.paused;
+    return new Date(base + (run ? (Date.now() - rpAt) * rp.speed : 0));
+  }
+  function hhmmss(d) {
+    // Giờ Việt Nam (UTC+7) bất kể múi giờ của máy xem.
+    const v = new Date(d.getTime() + 7 * 3600e3);
+    return v.toISOString().slice(11, 19);
+  }
+  function renderReplay(info) {
+    if (!REPLAY || !info) return;
+    rp = info; rpAt = Date.now();
+    $("replayBar").classList.add("on");
+    const [y, m, d] = info.day.split("-");
+    $("rpDay").textContent = `${d}/${m}/${y}`;
+    $("rpState").textContent = info.state_vi + (info.fast ? " → 15:00, chờ một chút…" : "")
+      + (info.behind > 5 && !info.fast ? ` · máy đang đuổi theo (${Math.round(info.behind)}s)` : "");
+    const playing = info.state === "dang_phat" && !info.paused;
+    $("rpPlay").textContent = playing ? "⏸ Tạm dừng" : "▶ Phát";
+    // Đang chạy nhanh phần còn lại của phiên thì khóa các nút điều khiển.
+    for (const id of ["rpPlay", "rpNext", "rpBack", "rpBackDay"]) $(id).disabled = !!info.busy;
+    rpRenderMarks(info);
+    // Chạy nhanh xong → hộp báo kết quả (chỉ hiện lần chạy mới, không hiện lại khi mở lại trang).
+    const rep = info.fast_report;
+    if (rpSeenReport === undefined) rpSeenReport = rep ? rep.id : null;
+    else if (rep && rep.id !== rpSeenReport) { rpSeenReport = rep.id; if (rep.lines.length) rpFastReport(rep); }
+    const box = $("rpSpeeds");
+    if (box.childElementCount !== info.speeds.length) {
+      box.textContent = "";
+      for (const s of info.speeds) {
+        const b = document.createElement("button"); b.textContent = s + "x"; b.dataset.speed = s;
+        b.title = s === 15 ? "Mặc định: một phiên khoảng 17 phút" : `Nhanh gấp ${s} lần thời gian thật`;
+        b.onclick = () => send({ type: "replay_speed", speed: s }, rpReply);
+        box.appendChild(b);
+      }
+    }
+    for (const b of box.children) { b.classList.toggle("on", Number(b.dataset.speed) === info.speed); b.disabled = !!info.busy; }
+    const bad = (info.sessions || []).filter((s) => !s.usable);
+    const good = (info.sessions || []).filter((s) => s.usable).map((s) => s.day.slice(8, 10) + "/" + s.day.slice(5, 7));
+    // Các phiên quay về được (có mốc đầu phiên, còn dữ liệu). Mới nhất (phiên đang phát) chọn sẵn.
+    // Phiên phía sau (chọn để nhảy tới) đứng trên, phiên đã phát (quay về đầu phiên) đứng dưới.
+    const backs = info.back_days || [], fwds = info.forward_days || [], sel = $("rpBackDay");
+    const days = fwds.slice().reverse().concat(backs.slice().reverse());
+    // Khóa gồm cả phiên đang phát: sang phiên mới thì thứ tự ngày giữ nguyên nhưng nhãn (tới/phiên này/về) phải đổi.
+    const key = info.day + "|" + days.join(",");
+    if (sel.dataset.days !== key) {
+      const keep = sel.value;
+      sel.textContent = "";
+      for (const day of days) {
+        const o = document.createElement("option"); o.value = day;
+        o.textContent = day.slice(8, 10) + "/" + day.slice(5, 7) +
+          (day === info.day ? " (phiên này)" : day > info.day ? " (tới)" : " (về)");
+        sel.appendChild(o);
+      }
+      sel.value = days.includes(keep) && sel.dataset.current === info.day ? keep :(backs.includes(info.day) ? info.day : (days[0] || ""));
+      sel.dataset.days = key;
+    }
+    sel.dataset.current = info.day;
+    rpBackLabel();
+    sel.style.display = $("rpBack").style.display = days.length ? "" : "none";
+    $("rpInfo").textContent = good.length ? `Phiên có dữ liệu: ${good.join(", ")}` : "";
+    $("rpInfo").title = bad.map((s) => `${s.day}: ${s.reason}`).join("\n");
+    const skipped = (info.skipped || []).map((s) => `${s.day.slice(8, 10)}/${s.day.slice(5, 7)} (${s.reason})`);
+    $("rpMsg").textContent = (info.message || "") + (skipped.length ? (info.message ? " · " : "") + "Bỏ qua: " + skipped.join("; ") + "; lịch vẫn trôi (T+2, lãi vay)." : "");
+    tickReplayClock();
+  }
+  function tickReplayClock() {
+    const now = rpClockNow();
+    if (now) $("rpClock").textContent = hhmmss(now);
+  }
+  function rpReply(r) {
+    if (r && r.replay) renderReplay(r.replay);
+    if (r && r.message) $("rpMsg").textContent = r.message;
+  }
+
+  // ----- Hộp nhắc khi "Sang phiên sau" còn lệnh chờ, hộp báo kết quả chạy nhanh -----
+  let rpSeenReport;   // undefined: chưa nhận trạng thái lần nào
+  const viNum = (n) => Number(n).toLocaleString("vi-VN");
+  const dmOf = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
+  function rpEl(tag, text, cls) { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; }
+  function rpList(items, cls) { const ul = rpEl("ul"); for (const t of items) ul.appendChild(rpEl("li", t, cls)); return ul; }
+  function rpDialog(title, nodes, buttons) {
+    const dlg = document.getElementById("rpDlg");
+    document.getElementById("rpDlgTitle").textContent = title;
+    const body = document.getElementById("rpDlgBody"), act = document.getElementById("rpDlgAct");
+    body.textContent = ""; act.textContent = "";
+    for (const n of nodes) body.appendChild(n);
+    for (const [label, main, fn] of buttons) {
+      const b = rpEl("button", label, main ? "main" : "");
+      b.onclick = () => { dlg.close(); fn && fn(); };
+      act.appendChild(b);
+    }
+    if (dlg.open) dlg.close();
+    dlg.showModal();
+    (act.querySelector("button:not(.main)") || act.firstChild).focus();   // mặc định: lựa chọn an toàn
+  }
+  function rpOrderText(o, withAccount) {
+    const side = o.side === "BUY" ? "MUA" : "BÁN";
+    let t = `${side} ${viNum(o.quantity)} ${o.symbol} — ${o.type}${o.price ? " " + viNum(o.price) + " đ" : ""}`;
+    if (o.remaining !== o.quantity) t += ` (đã khớp ${viNum(o.quantity - o.remaining)}, còn chờ ${viNum(o.remaining)})`;
+    return withAccount ? `[${o.account}] ${t}` : t;
+  }
+  // Nút cạnh ô chọn phiên: phiên phía sau → "Tới phiên"; phiên đã phát → "Về đầu phiên".
+  function rpBackLabel() {
+    const sel = document.getElementById("rpBackDay"), btn = document.getElementById("rpBack");
+    const ahead = sel.value && sel.dataset.current && sel.value > sel.dataset.current;
+    btn.textContent = ahead ? "Tới phiên ⏭" : "⏮ Về đầu phiên";
+    btn.title = ahead ? "Hết phiên đang phát thì mở thẳng phiên đã chọn; các phiên ở giữa bỏ qua nhưng lịch vẫn trôi (T+2, lãi vay)"
+      : "Quay về đầu phiên đã chọn: tài khoản phát lại trở về đúng như lúc mở phiên đó";
+  }
+  // payload: yêu cầu gốc (Sang phiên sau, hoặc nhảy tới mốc); đồng ý thì gửi lại kèm confirm.
+  function rpFastAsk(r, payload) {
+    const nextDay = r.next_day !== false;
+    const dm = dmOf(r.day), from = hhmmss(new Date(r.from));
+    const to = nextDay ? "15:00" : `${r.to_label}`;
+    const many = new Set(r.orders.map((o) => o.account)).size > 1;
+    const go = !nextDay ? `Chạy nhanh tới ${r.to_label}`
+      : r.target_day ? `Chạy nhanh rồi tới phiên ${dmOf(r.target_day)}` : "Chạy nhanh và sang phiên sau";
+    const intro = rpEl("p"); intro.appendChild(rpEl("b", `Phiên ${dm} còn ${r.orders.length} lệnh đang chờ khớp:`));
+    const what = rpEl("p"); what.appendChild(rpEl("b", `Nếu bấm “${go}”:`));
+    rpDialog(nextDay ? "Sang phiên sau khi còn lệnh chờ" : `Nhảy tới ${r.to_label} khi còn lệnh chờ`, [
+      intro,
+      rpList(r.orders.map((o) => rpOrderText(o, many)), "ord"),
+      what,
+      rpList([
+        `App chạy nhanh phiên ${dm} từ ${from} tới ${to} bằng dữ liệu thật đã ghi. ` +
+          "Lệnh khớp hay không khớp, khớp giá nào, giống hệt như khi bạn tự xem hết đoạn đó (theo sổ lệnh thật và kết quả đợt ATO/ATC thật).",
+        (nextDay ? "Trong lúc chạy, đồng hồ trên thanh phát lại chạy nhanh tới 15:00 để bạn biết đang tới đâu; bảng giá các mã khác không cập nhật. "
+          : "Trong lúc chạy, đồng hồ và bảng điện chạy theo rất nhanh tới mốc. ") +
+          "Bạn không đặt, sửa, hủy lệnh hay bấm các nút phát lại được cho tới khi xong.",
+        nextDay ? "Lệnh nào tới hết phiên vẫn chưa khớp thì hết hiệu lực như ngoài đời; tiền hoặc cổ phiếu đang giữ cho lệnh được trả lại."
+          : "Tới mốc thì phòng dừng ở trạng thái tạm dừng. Lệnh chưa khớp vẫn tiếp tục chờ (trừ lệnh hết hiệu lực trong đoạn này, ví dụ lệnh ATO sau 09:15).",
+        `Cần chờ ${r.estimate}. Xong, app báo kết quả từng lệnh${nextDay ? " rồi sang phiên kế tiếp" : ""}.`,
+      ]),
+      rpEl("p", "Muốn tự xem lệnh khớp: bấm “Ở lại” rồi bấm ▶ Phát. " +
+        "Lỡ chạy nhanh rồi vẫn lùi lại được bằng nút mốc đã qua hoặc ⏮ Về đầu phiên.", "note"),
+    ], [
+      ["Ở lại", false, null],
+      [go, true, () => send({ ...(payload || { type: "replay_next_day" }), confirm: true }, rpReply)],
+    ]);
+  }
+  // Hỏi lại trước khi quay về: r.mark có = lùi về mốc trong phiên; không có = về đầu phiên r.day.
+  // r.lost: tên các tài khoản phát lại tạo sau mốc, sẽ mất (quay về áp cho MỌI tài khoản phát lại).
+  function rpBackAsk(r) {
+    const dm = dmOf(r.day), lost = r.lost || [];
+    const where = r.mark ? `mốc ${r.label} phiên ${dm}` : `đầu phiên ${dm} (08:58)`;
+    const body = [
+      rpEl("p", `Mọi tài khoản phát lại sẽ trở về đúng như lúc phòng ở ${where}. ` +
+        "Mọi thứ làm sau mốc bị hoàn tác, vì bạn đã thấy diễn biến sau đó (không được nhìn trước tương lai):"),
+      rpList([
+        "Lệnh đặt sau mốc: hủy. Lệnh đã khớp sau mốc: hoàn tác, trả lại tiền / cổ phiếu (cả phí, thuế, lãi vay).",
+        "Nạp thêm vốn sau mốc: mất. Tài khoản phát lại tạo sau mốc: mất.",
+        r.mark ? "Bảng điện được dựng lại tới mốc (chờ khoảng vài chục giây). Xong phòng ở trạng thái tạm dừng, bấm ▶ Phát để chạy lại."
+          : "Xong phòng ở trạng thái tạm dừng, bấm ▶ Phát để chạy lại.",
+      ]),
+    ];
+    if (lost.length) {
+      const warn = rpEl("p"); warn.appendChild(rpEl("b", `Các tài khoản sau chưa có ở mốc này nên sẽ mất (${lost.length}):`));
+      body.push(warn, rpList(lost, "ord"));
+    }
+    body.push(rpEl("p", "Bản trước khi quay về vẫn được cất trong thư mục data/accounts/replay/moc_phien/da_hoan_tac/ (10 lần gần nhất).", "note"));
+    rpDialog(r.mark ? `Lùi về ${r.label}?` : `Quay về đầu phiên ${dm}?`, body, [
+      ["Ở lại", false, null],
+      [r.mark ? "Lùi về mốc này" : "Quay về đầu phiên", true,
+        () => send(r.mark ? { type: "replay_jump", mark: r.mark, confirm: true }
+          : { type: "replay_back", day: r.day, confirm: true }, rpReply)],
+    ]);
+  }
+  function rpJump(m) {
+    const payload = { type: "replay_jump", mark: m.key };
+    send(payload, (r) => {
+      if (r && r.replay) renderReplay(r.replay);
+      if (r && r.need_confirm) rpFastAsk(r, payload);
+      else if (r && r.need_confirm_back) rpBackAsk(r);
+      else rpReply(r);
+    });
+  }
+  // Các nút mốc trong phiên (✔ đã qua, ● đang ở đây); nghỉ trưa hiện rõ, tự bỏ qua.
+  function rpRenderMarks(info) {
+    const box = document.getElementById("rpMarks"), marks = info.marks || [];
+    const sig = JSON.stringify([marks.map((m) => [m.key, m.where, m.can_back]), !!info.busy, !!info.loading]);
+    if (box.dataset.sig === sig) return;
+    box.dataset.sig = sig; box.textContent = "";
+    if (!marks.length) return;
+    box.appendChild(rpEl("span", "Mốc trong phiên:", "lbl"));
+    for (const m of marks) {
+      if (m.key === "chieu") box.appendChild(rpEl("span", info.lunch || "Nghỉ trưa 11:30–13:00 (tự bỏ qua)", "lunch"));
+      const mark = m.where === "qua" ? "✔ " : (m.where === "tai" ? "● " : "");
+      const b = rpEl("button", `${mark}${m.label} ${m.time}`, "mk " + m.where);
+      b.title = m.hint + (m.where === "toi" ? " · Bấm để chạy nhanh tới mốc này"
+        : m.where === "tai" ? " · Đang ở mốc này"
+        : m.can_back ? " · Bấm để lùi về mốc này (lệnh đặt sau mốc bị hoàn tác)"
+        : " · Không lùi về được: chưa có ảnh chụp tài khoản ở mốc này (phòng chưa phát đi qua mốc kể từ khi có tính năng)");
+      b.disabled = !!info.busy || !!info.loading || m.where === "tai" || (m.where === "qua" && !m.can_back);
+      b.onclick = () => rpJump(m);
+      box.appendChild(b);
+    }
+  }
+  function rpFastReport(rep) {
+    const nextDay = rep.next_day !== false, to = hhmmss(new Date(rep.to || rep.from)).slice(0, 5);
+    rpDialog(nextDay ? `Kết quả chạy nhanh phiên ${dmOf(rep.day)}` : `Kết quả chạy nhanh tới ${to}`, [
+      rpEl("p", `Đã chạy nhanh từ ${hhmmss(new Date(rep.from))} tới ${nextDay ? "15:00" : to} trong ${String(rep.seconds).replace(".", ",")} giây. Kết quả từng lệnh:`),
+      rpList(rep.lines, "ord"),
+      rpEl("p", nextDay ? "Phòng đã sang phiên kế tiếp. Cổ phiếu, tiền của lệnh đã khớp về theo T+2 như thường; " +
+        "xem chi tiết ở dải Lệnh trong ngày / tab Tài sản." : `Phòng đang tạm dừng ở ${to}. Bấm ▶ Phát để chạy tiếp.`, "note"),
+    ], [["Đã hiểu", true, null]]);
+  }
+  if (REPLAY) {
+    // Chạy lúc tải trang: dùng getElementById (hàm $ khai báo ở dưới, chưa dùng được ở đây).
+    setInterval(tickReplayClock, 250);
+    document.getElementById("rpPlay").onclick = () => {
+      const playing = rp && rp.state === "dang_phat" && !rp.paused;
+      send({ type: playing ? "replay_pause" : "replay_play" }, rpReply);
+    };
+    document.getElementById("rpNext").onclick = () => {
+      // Không còn lệnh chờ thì sang phiên ngay; còn lệnh chờ thì dịch vụ trả danh sách để hỏi lại.
+      send({ type: "replay_next_day" }, (r) => {
+        if (r && r.need_confirm) { if (r.replay) renderReplay(r.replay); rpFastAsk(r, { type: "replay_next_day" }); }
+        else rpReply(r);
+      });
+    };
+    document.getElementById("rpBackDay").onchange = rpBackLabel;
+    document.getElementById("rpBack").onclick = () => {
+      const sel = document.getElementById("rpBackDay"), day = sel.value;
+      if (!day) return;
+      const dm = day.slice(8, 10) + "/" + day.slice(5, 7);
+      if (sel.dataset.current && day > sel.dataset.current) {
+        if (!confirm(`Tới phiên ${dm}?\n\n• Phần còn lại của phiên đang phát bị bỏ qua (còn lệnh chờ thì app hỏi chạy nhanh để lệnh khớp như thật).\n` +
+          "• Các phiên nằm giữa không phát, nhưng vẫn có mốc đầu phiên: sau này chọn phiên đó (về) để quay lại phát.\n" +
+          "• Lịch vẫn trôi qua các ngày đó: hàng và tiền vẫn về theo T+2, lãi vay vẫn tính.")) return;
+        const payload = { type: "replay_next_day", day };
+        send(payload, (r) => {
+          if (r && r.need_confirm) { if (r.replay) renderReplay(r.replay); rpFastAsk(r, payload); }
+          else rpReply(r);
+        });
+        return;
+      }
+      // Dịch vụ trả danh sách tài khoản sẽ mất, rồi mới hỏi lại (rpBackAsk).
+      send({ type: "replay_back", day }, (r) => {
+        if (r && r.need_confirm_back) { if (r.replay) renderReplay(r.replay); rpBackAsk(r); }
+        else rpReply(r);
+      });
+    };
+  }
+
+  function renderStatus(st) {
+    if (!st) return;
+    if (REPLAY) {
+      hubState = st.state;
+      if (st.replay) renderReplay(st.replay);
+      const playing = rp && rp.state === "dang_phat" && !rp.paused;
+      document.getElementById("dot").className = "dot " + (playing ? "live" : "");
+      document.getElementById("stt").textContent = rp ? "Phát lại · " + rp.state_vi : "Phát lại";
+      return;
+    }
+    hubState = st.state;
+    eodFill = st.eod_fill || null;
+    const live = st.state === "connected" || st.state === "reconnected";
+    document.getElementById("dot").className = "dot " + (live ? "live" : "bad");
+    const last = st.last_message_at ? st.last_message_at.slice(11, 19) : "—";
+    const auth = st.last_error === "AuthenticationError";
+    const label = { starting: "đang khởi động", connecting: "đang kết nối…", reconnecting: "đang nối lại…",
+      error: auth ? "từ chối khóa API" : "lỗi kết nối", failed: "lỗi kết nối", stopped: "đã dừng" }[st.state] || st.state;
+    // Không kết nối được SSI: nói rõ lý do, và số đang hiện (nếu có) là dữ liệu đã lưu, không phải trực tiếp —
+    // để không nhầm với dữ liệu về trễ (trễ thì có khung đỏ "Dữ liệu có thể đã cũ" riêng).
+    const warn = document.getElementById("ssiWarn");
+    if (!live && ["error", "failed", "stopped"].includes(st.state)) {
+      const why = auth
+        ? "SSI từ chối khóa API (khóa sai, hết hạn hoặc chưa được cấp quyền FastConnect Data). Kiểm tra SSI_API_KEY, SSI_API_SECRET trong file .env, rồi Ngắt và Bật lại kết nối."
+        : `Không kết nối được SSI${st.last_error ? " (lỗi " + st.last_error + ")" : ""}: kiểm tra mạng.`;
+      const shown = eodDate ? ` Số trên bảng là <b>dữ liệu cuối phiên ${esc(eodDay(eodDate))} đã lưu</b>, không phải giá trực tiếp.`
+        : " Bảng chưa có giá trực tiếp.";
+      warn.innerHTML = `<b>Chưa có dữ liệu trực tiếp.</b> ${esc(why)}${shown} App tự thử lại; lệnh giả lập chỉ khớp khi có giá trực tiếp.`;
+      warn.style.display = "block";
+    } else {
+      warn.style.display = "none";
+    }
+    document.getElementById("stt").innerHTML = esc(live ? "Trực tiếp · tin cuối " + last : "SSI: " + label) +
+      (eodDate ? ` <span class="eod-badge" title="Ngoài giờ giao dịch: mã chưa có lần khớp mới hiện số lúc hết phiên">Dữ liệu cuối phiên ${esc(eodDay(eodDate))}</span>` : "") + fillBadge();
+  }
+
+  // Gói đến dồn vào hàng chờ, vẽ một lần mỗi khung hình để mượt.
+  let queue = [], scheduled = false, needLayout = false;
+  function apply(msg) {
+    if (msg.type === "full") {
+      eodDate = msg.eod ? msg.eod.date : null;   // ngoài giờ, mã chưa khớp hiện số cuối phiên
+      cols = msg.cols; ci = {}; cols.forEach((c, i) => (ci[c] = i));
+      rows.clear(); tb.textContent = "";
+      for (const d of msg.rows) rows.set(d[ci.s], makeRow(d));
+      tapeAll = msg.trades.slice().reverse();
+      relayout(); select(selected && rows.has(selected) ? selected : null); renderIndices(msg.indices); renderSessions(msg.sessions);
+      if (msg.config) renderConfig(msg.config, msg.kinds || {});
+      if (msg.desk_meta) deskMeta = msg.desk_meta;
+      if (msg.desk) renderDesk(msg.desk);
+      if (!tk.amend) fillTypes();
+      ticketMarket();
+      renderDetail();
+    } else {
+      if (msg.desk) renderDesk(msg.desk);
+      if (msg.desk_meta) { deskMeta = msg.desk_meta; if (!tk.amend) fillTypes(); }  // phiên đổi → loại lệnh đổi
+      for (const d of msg.rows) {
+        const sym = d[ci.s], r = rows.get(sym);
+        if (!r) { rows.set(sym, makeRow(d)); needLayout = true; continue; }
+        const old = r.d; r.d = d; paint(r, old);
+        if (sym === tk.sym) ticketMarket();
+        if (filter.traded && old[ci.p] == null && d[ci.p] != null) needLayout = true;
+      }
+      pushTrades(msg.trades);
+      if (msg.indices.length) renderIndices(msg.indices);
+      renderSessions(msg.sessions);
+    }
+    renderStatus(msg.status);
+    renderDetail();
+    lastMsg = Date.now();
+  }
+  function flush() {
+    scheduled = false;
+    const batch = queue; queue = [];
+    for (const m of batch) apply(m);
+    if (needLayout) { needLayout = false; relayout(); }
+  }
+
+  // Xếp lại theo KL/giá trị/% định kỳ (theo mã thì không cần).
+  setInterval(() => { if (filter.sort !== "s") relayout(); }, 4000);
+  setInterval(() => {
+    const ago = lastMsg ? Math.round((Date.now() - lastMsg) / 1000) : null;
+    document.getElementById("upd").textContent = ago == null ? "" : `Gói cuối: ${ago}s trước`;
+  }, 1000);
+
+  let ws = null;
+  function connect() {
+    try { ws = new WebSocket(`ws://127.0.0.1:${PORT}`); } catch (e) { setTimeout(connect, 2000); return; }
+    ws.onopen = () => { document.getElementById("overlay").style.display = "none"; };
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.type === "desk_reply" || msg.type === "daily_bars") { onReply(msg); return; }
+      queue.push(msg);
+      if (!scheduled) { scheduled = true; requestAnimationFrame(flush); }
+    };
+    ws.onclose = () => {
+      document.getElementById("overlay").style.display = rows.size ? "none" : "flex";
+      document.getElementById("dot").className = "dot bad";
+      document.getElementById("stt").textContent = "Mất kết nối dịch vụ, đang nối lại…";
+      setTimeout(connect, 2000);
+    };
+  }
+
+  // ================= ĐẶT LỆNH GIẢ LẬP =================
+  // Lệnh gửi tới bàn giao dịch giả lập trong dịch vụ (src/app/trading_desk.py). Bộ khớp so với sổ
+  // lệnh thật đang hiện trên bảng; KHÔNG gửi lệnh ra sàn.
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = (x) => x == null ? "—" : nf0.format(Math.round(x));
+  const signed = (x) => x == null ? "—" : (x > 0 ? "+" : "") + nf0.format(Math.round(x));
+  const toneOf = (x) => x > 0 ? "t-up" : x < 0 ? "t-down" : "t-ref";
+  // Màu giá TT trong danh mục do dịch vụ tính sẵn (trading_desk.price_tone), cùng luật hàm tone ở trên.
+  const TONE_CLASS = { ceiling: "t-ce", floor: "t-fl", ref: "t-ref", up: "t-up", down: "t-down" };
+  const SIDE_VI = { BUY: "Mua", SELL: "Bán" };
+  const STATUS_VI = { OPEN: "Chờ khớp", PARTIAL: "Khớp một phần", FILLED: "Đã khớp", CANCELLED: "Đã hủy", EXPIRED: "Hết hạn" };
+  let deskMeta = null, desk = null, reqSeq = 0;
+  const pending = new Map();   // req_id → hàm xử lý trả lời
+  const tk = { sym: "", side: "BUY", amend: null };
+
+  // Yêu cầu quản lý danh sách tài khoản tự mang account_id của nó (hoặc không cần).
+  const ACCOUNT_FREE = new Set(["account_new", "accounts", "account_select", "account_rename", "account_delete", "desk_state", "daily_bars",
+    "replay_state", "replay_play", "replay_pause", "replay_speed", "replay_next_day", "replay_back", "replay_jump"]);
+  function send(payload, onDone) {
+    if (!ws || ws.readyState !== 1) { onDone && onDone({ ok: false, message: REPLAY ? "Chưa nối phòng phát lại. Bấm \"Mở phòng phát lại\"." : "Chưa nối dịch vụ. Bấm \"Bật kết nối SSI\"." }); return; }
+    const id = ++reqSeq; pending.set(id, onDone || (() => {}));
+    // Lệnh đi đúng tài khoản đang hiện trên bảng, kể cả khi vừa đổi tài khoản ở trang khác.
+    const extra = (!ACCOUNT_FREE.has(payload.type) && desk && desk.account_id && !payload.account_id) ? { account_id: desk.account_id } : {};
+    ws.send(JSON.stringify({ ...payload, ...extra, req_id: id }));
+  }
+  function onReply(msg) { const f = pending.get(msg.req_id); pending.delete(msg.req_id); f && f(msg); }
+
+  // Bước giá: cùng quy tắc với src/finance/rules.py (docs/quy_tac_giao_dich.md).
+  const tickOf = (ex, price) => (ex !== "HOSE" || price >= 50000) ? 100 : (price < 10000 ? 10 : 50);
+  const readPrice = () => { const v = parseFloat(String($("tkPrice").value).replace(",", ".")); return isFinite(v) ? Math.round(v * 1000) : null; };
+  const writePrice = (p) => { $("tkPrice").value = p == null ? "" : (p / 1000).toFixed(2); };
+  const readQty = () => { const v = parseInt(String($("tkQty").value).replace(/[.,\s]/g, ""), 10); return isFinite(v) ? v : 0; };
+  const row = () => rows.get(tk.sym);
+  const isMarketType = () => $("tkType").value !== "LO";
+
+  function setSide(side) {
+    tk.side = side;
+    $("tkBuy").classList.toggle("on", side === "BUY"); $("tkSell").classList.toggle("on", side === "SELL");
+    $("ticket").className = "ticket " + (side === "BUY" ? "buy" : "sell");
+    ticketMarket();
+  }
+
+  function fillTypes() {
+    const r = row(), sel = $("tkType"), keep = sel.value;
+    const types = (deskMeta && r && deskMeta.types[r.d[ci.ex]]) || ["LO"];
+    sel.textContent = "";
+    for (const t of types) { const o = document.createElement("option"); o.value = t; o.textContent = t; sel.appendChild(o); }
+    sel.value = types.includes(keep) ? keep : "LO";
+    if (tk.amend) sel.value = "LO";
+    guideText();
+  }
+  function guideText() {
+    const kind = $("tkType").value, g = deskMeta && deskMeta.guides[kind];
+    const r0 = row(), sess = deskMeta && deskMeta.sessions && r0 ? deskMeta.sessions[r0.d[ci.ex]] : null;
+    const auction = ["ATO", "ATC", "PLO"].includes(kind) || ["ATO", "ATC", "PLO"].includes(sess);
+    $("tkGuide").textContent = (g ? `${g.summary} ${g.remainder}` : "") +
+      (auction && deskMeta.auction_note ? ` ${deskMeta.auction_note}` : "") +
+      (sess === "BREAK" && deskMeta.break_note ? ` ${deskMeta.break_note}` : "");
+    $("tkPrice").disabled = isMarketType(); $("tkPm").disabled = isMarketType(); $("tkPp").disabled = isMarketType();
+    if (isMarketType()) $("tkPrice").value = "Thị trường";
+    else if (!readPrice()) {   // vừa đổi từ lệnh thị trường về LO: điền giá đối ứng tốt nhất
+      const r = row();
+      if (r) writePrice(tk.side === "BUY" ? (r.d[ci.a1] ?? r.d[ci.p] ?? r.d[ci.ref]) : (r.d[ci.b1] ?? r.d[ci.p] ?? r.d[ci.ref]));
+    }
+    ticketMarket();
+  }
+
+  // Chọn mã (và có thể chọn bên + giá) cho phiếu lệnh.
+  function ticketPick(sym, side, price) {
+    if (!sym) return;
+    const changed = sym !== tk.sym;
+    if (changed && tk.amend) leaveAmend();
+    tk.sym = sym; $("tkSym").value = sym;
+    if (side) setSide(side);
+    fillTypes();
+    const r = row();
+    if (price == null && r) {
+      const d = r.d;
+      price = tk.side === "BUY" ? (d[ci.a1] ?? d[ci.p] ?? d[ci.ref]) : (d[ci.b1] ?? d[ci.p] ?? d[ci.ref]);
+    }
+    if (!isMarketType() && price != null) writePrice(price);
+    if (changed) $("tkMsg").textContent = "";
+    $("tkMaxInfo").textContent = "";
+    ticketMarket();
+  }
+
+  // Phần phụ thuộc giá thị trường: trần/sàn, giá khớp, sổ lệnh 3 mức, ước tính tiền.
+  function ticketMarket() {
+    renderDetail();
+    const r = row();
+    if (!r) {
+      $("tkEx").textContent = ""; $("tkLast").textContent = ""; $("tkRef").textContent = tk.sym ? "Không có mã này trên bảng (có thể đang bị ẩn)." : "Bấm một mã hoặc một mức giá trên bảng.";
+      $("tkBook").textContent = ""; $("tkEst").textContent = ""; updateButton(); return;
+    }
+    const d = r.d;
+    $("tkEx").textContent = d[ci.ex] === "UPCOM" ? "UPCoM" : d[ci.ex];
+    $("tkLast").textContent = d[ci.p] != null ? fmt(d[ci.p], "p") : "";
+    $("tkLast").className = "lp " + tone(d[ci.p], d);
+    const loan = deskMeta && deskMeta.margin_ratios ? deskMeta.margin_ratios[tk.sym] : null;
+    $("tkRef").innerHTML = `<span>TC <b class="t-ref">${fmt(d[ci.ref], "p")}</b></span><span>Trần <b class="t-ce">${fmt(d[ci.ce], "p")}</b></span><span>Sàn <b class="t-fl">${fmt(d[ci.fl], "p")}</b></span><span>Bước ${tickOf(d[ci.ex], readPrice() || d[ci.ref] || 0)}đ</span>` +
+      `<span title="Tỷ lệ cho vay tối đa theo danh mục ký quỹ VPBankS">Margin <b>${loan ? loan + "%" : "không vay"}</b></span>`;
+    let html = `<div class="h"><span>Giá mua</span><span>KL</span></div><div class="h"><span>Giá bán</span><span>KL</span></div>`;
+    for (const i of [1, 2, 3]) {
+      const bp = d[ci["b" + i]], bv = d[ci["bv" + i]], ap = d[ci["a" + i]], av = d[ci["av" + i]];
+      html += `<div data-side="SELL" data-p="${bp ?? ""}" title="Bán ở giá này"><span class="${tone(bp, d)}">${fmt(bp, "p") || "—"}</span><span>${fmt(bv, "v")}</span></div>`;
+      html += `<div data-side="BUY" data-p="${ap ?? ""}" title="Mua ở giá này"><span class="${tone(ap, d)}">${fmt(ap, "p") || "—"}</span><span>${fmt(av, "v")}</span></div>`;
+    }
+    $("tkBook").innerHTML = html;
+    estimate();
+  }
+
+  // Ô "Dùng tiền vay": hiện ở mọi lệnh MUA (không hiện khi sửa lệnh). Tài khoản chưa bật
+  // margin vẫn tích được; lúc đặt lệnh dịch vụ tự bật margin rồi mới đặt (không phải sang tab Margin trước).
+  // Mặc định tắt: lệnh chỉ dùng tiền mặt. Mã không có trong danh mục ký quỹ thì không bật được.
+  const marginEnabled = () => !!(desk && desk.margin && desk.margin.enabled);
+  function useMargin() { return !$("tkMgRow").hidden && $("tkMg").checked && !$("tkMg").disabled; }
+  function marginRow() {
+    const on = !!desk && !desk.setup_needed && tk.side === "BUY" && !tk.amend;
+    $("tkMgRow").hidden = !on;
+    if (!on) return;
+    const loan = deskMeta && deskMeta.margin_ratios ? deskMeta.margin_ratios[tk.sym] : null;
+    $("tkMg").disabled = !loan;
+    $("tkMgInfo").textContent = !loan ? "mã này không được vay"
+      : !$("tkMg").checked ? "tắt: chỉ dùng tiền mặt"
+      : marginEnabled() ? `vay tối đa ${loan}% khi thiếu tiền`
+      : `vay tối đa ${loan}% khi thiếu tiền · tài khoản chưa bật margin: đặt lệnh sẽ tự bật`;
+  }
+
+  // Tỷ trọng tiền của bạn / tiền vay của lệnh mua (ước tính trước khi đặt).
+  // Tiền vay = phần cần tiền vượt tiền khả dụng; chỉ phát sinh khi lệnh thật sự khớp. Lãi/ngày =
+  // tiền vay × lãi năm / 365 (cùng cách tính của mô hình margin). Giới hạn vay = tỷ lệ vay tối đa
+  // của mã × giá trị lệnh; bộ máy tài khoản vẫn là nơi quyết định cuối cùng khi đặt.
+  function marginSplit(value, need) {
+    const mg = (desk && desk.margin) || {};
+    if (!desk || need <= 0) return "";
+    const cash = Math.max(0, desk.available_cash || 0);
+    const ratio = deskMeta && deskMeta.margin_ratios ? deskMeta.margin_ratios[tk.sym] : null;
+    if (!useMargin()) {
+      if (need <= cash) return "";
+      return `<span class="mg-note mg-warn">Thiếu ${money(need - cash)} tiền mặt. ` +
+        (ratio ? `Tích "Dùng tiền vay" nếu muốn vay margin.` : `Mã này không được vay margin.`) + `</span>`;
+    }
+    const own = Math.min(cash, need), loan = need - own;
+    const ownPct = own / need * 100, loanPct = 100 - ownPct;
+    const rate = mg.rate ?? 13.5;  // chưa bật margin: lãi gói Tiêu chuẩn VPBankS
+    const pct = (x) => x.toFixed(1).replace(".", ",") + "%";
+    let h = `<span class="mg-sep"></span>` +
+      `<span><i class="mg-key" style="background:var(--accent2)"></i>Tiền của bạn</span><b>${money(own)} · ${pct(ownPct)}</b>` +
+      `<span><i class="mg-key" style="background:var(--accent)"></i>Tiền vay</span><b>${money(loan)} · ${pct(loanPct)}</b>` +
+      `<span class="mg-bar" role="img" aria-label="Tiền của bạn ${pct(ownPct)}, tiền vay ${pct(loanPct)}">` +
+      `<span class="own" style="width:${ownPct}%"></span><span class="loan" style="width:${loanPct}%"></span></span>`;
+    if (ratio) h += `<span class="mg-note">Mã ${esc(tk.sym)} vay tối đa ${ratio}% giá trị lệnh.</span>`;
+    if (loan > 0 && ratio && loan > value * ratio / 100) {
+      h += `<span class="mg-note mg-warn">Vượt mức vay tối đa: cần vay ${pct(loan / value * 100)} giá trị. Giảm khối lượng hoặc nạp thêm tiền.</span>`;
+    }
+    if (loan > 0) {
+      h += `<span>Lãi vay ước tính</span><b>~${money(loan * rate / 100 / 365)}/ngày</b>` +
+           `<span class="mg-note">${String(rate).replace(".", ",")}%/năm, chỉ tính khi lệnh khớp; tiền vào tài khoản tự trả nợ.</span>`;
+    } else {
+      h += `<span class="mg-note">Đủ tiền mặt: lệnh này chưa cần vay.</span>`;
+    }
+    return h;
+  }
+
+  function estimate() {
+    const r = row(), q = readQty();
+    marginRow();
+    if (!r || !desk) { $("tkEst").textContent = ""; updateButton(); return; }
+    const d = r.d, rates = desk.fee_rates || { buy: 0.0015, sell: 0.0015, tax: 0.001 };
+    let p = readPrice();
+    if (isMarketType()) p = tk.side === "BUY" ? (d[ci.a1] ?? d[ci.ce]) : (d[ci.b1] ?? d[ci.fl]);
+    const value = (p || 0) * q;
+    let html = "";
+    if (tk.side === "BUY") {
+      const fee = value * rates.buy;
+      html = `<span>Giá trị${isMarketType() ? " (ước theo giá bán tốt nhất)" : ""}</span><b>${money(value)}</b><span>Phí mua ${(rates.buy * 100).toFixed(2)}%</span><b>${money(fee)}</b>` +
+             `<span>Cần tiền</span><b>${money(value + fee)}</b><span>Tiền khả dụng</span><b>${money(desk.available_cash)}</b>` +
+             marginSplit(value, value + fee);
+    } else {
+      const fee = value * rates.sell, tax = value * rates.tax;
+      const pos = (desk.positions || []).find((x) => x.symbol === tk.sym);
+      html = `<span>Giá trị</span><b>${money(value)}</b><span>Phí + thuế bán</span><b>${money(fee + tax)}</b>` +
+             `<span>Nhận về (T+2)</span><b>${money(value - fee - tax)}</b><span>CP khả dụng</span><b>${nf0.format(pos ? pos.available : 0)}</b>`;
+    }
+    $("tkEst").innerHTML = html;
+    updateButton();
+  }
+
+  function updateButton() {
+    const b = $("tkGo");
+    b.className = "go " + (tk.side === "BUY" ? "buy" : "sell");
+    if (tk.amend) b.textContent = "LƯU SỬA LỆNH " + tk.sym;
+    else b.textContent = (tk.side === "BUY" ? "ĐẶT MUA " : "ĐẶT BÁN ") + (tk.sym || "");
+  }
+
+  function say(text, ok) { const m = $("tkMsg"); m.textContent = text; m.className = "tk-msg " + (ok ? "ok" : "err"); }
+
+  function submit() {
+    if (!tk.sym) { say("Chọn mã trước (bấm vào bảng hoặc gõ mã).", false); return; }
+    const q = readQty();
+    if (tk.amend) {
+      const o = tk.amend, p = readPrice(), payload = { type: "amend", order_id: o.id };
+      const priceChanged = p !== o.price, qtyChanged = q !== o.quantity;
+      if (priceChanged && qtyChanged) { say("Mỗi lần chỉ sửa giá HOẶC khối lượng (quy định sàn).", false); return; }
+      if (!priceChanged && !qtyChanged) { say("Chưa thay đổi gì.", false); return; }
+      if (priceChanged) payload.price = p; else payload.quantity = q;
+      $("tkGo").disabled = true;
+      send(payload, (r) => { $("tkGo").disabled = false; say(r.message, r.ok); if (r.ok) leaveAmend(); });
+      return;
+    }
+    const payload = { type: "order", symbol: tk.sym, side: tk.side, order_type: $("tkType").value, quantity: q,
+                      price: isMarketType() ? null : readPrice(), use_margin: tk.side === "BUY" && useMargin() };
+    $("tkGo").disabled = true;
+    send(payload, (r) => { $("tkGo").disabled = false; say(r.message, r.ok); });
+  }
+
+  function enterAmend(o) {
+    openSymbol(o.symbol, o.side, o.price);
+    tk.amend = o;
+    $("tkType").value = "LO"; $("tkType").disabled = true; $("tkBuy").disabled = true; $("tkSell").disabled = true; $("tkSym").disabled = true;
+    $("tkQty").value = o.quantity; writePrice(o.price);
+    $("tkAmend").style.display = "flex";
+    $("tkAmendText").textContent = `Đang sửa lệnh ${SIDE_VI[o.side]} ${o.symbol} (chỉ đổi giá hoặc KL)`;
+    updateButton(); estimate();
+  }
+  function leaveAmend() {
+    tk.amend = null; $("tkAmend").style.display = "none";
+    for (const id of ["tkType", "tkBuy", "tkSell", "tkSym"]) $(id).disabled = false;
+    updateButton();
+  }
+
+  // ----- Dải dưới: lệnh, danh mục, tài khoản -----
+  // Rtt không tính được (dư nợ quy đổi ≤ 0) có hai nghĩa: hết nợ, hoặc còn nợ nhưng tiền mặt + tiền bán chờ về
+  // đã đủ trả (nợ được trừ khi tiền về T+2). Trước 28/11/2026 cả hai đều ghi "không nợ", gây hiểu nhầm.
+  const rttText = (mg) => mg.ratio != null ? mg.ratio.toFixed(1) + "%" : (mg.debt > 0 ? "đủ trả nợ" : "không nợ");
+  let dockTab = "orders", setupShown = false;
+  function renderDesk(state) {
+    desk = state;
+    if (state.setup_needed && !setupShown) {   // lần đầu: mở tab Tài khoản để nhập vốn
+      setupShown = true; dockTab = "acct";
+      for (const x of document.querySelectorAll(".dock-head button.t")) x.classList.toggle("on", x.dataset.tab === "acct");
+    }
+    const live = state.orders.filter((o) => o.active).length;
+    $("tabOrders").textContent = `Lệnh trong ngày${live ? ` (${live} chờ)` : ""}`;
+    $("tabPos").textContent = `Danh mục${state.positions.length ? ` (${state.positions.length})` : ""}`;
+    const mg = state.margin || {};
+    const mgTone = { WARNING: "t-ref", CALL: "t-down", LIQUIDATION_DUE: "t-down" }[mg.level] || "t-up";
+    $("chips").innerHTML = (state.account_name ? `<span>Tài khoản<b>${esc(state.account_name)}</b></span>` : "") +
+      `<span>Tài sản ròng<b>${money(state.nav)}</b></span>` +
+      `<span>Lãi/lỗ<b class="${toneOf(state.profit)}">${signed(state.profit)} (${(state.profit_pct ?? 0).toFixed(2)}%)</b></span>` +
+      `<span>Tiền khả dụng<b>${money(state.available_cash)}</b></span>` +
+      (mg.enabled ? `<span title="${mg.ratio == null && mg.debt > 0 ? "Tiền mặt + tiền bán chờ về đã đủ trả hết dư nợ nên không tính Rtt; nợ được trả khi tiền về" : ""}">Margin Rtt<b class="${mgTone}">${rttText(mg)}</b></span>` +
+                    `<span>Dư nợ<b>${money(mg.debt)}</b></span>` : "");
+    // Thông báo margin mới (call, bán giải chấp...): hiện ở ô thông báo của phiếu lệnh.
+    const latest = (state.alerts || [])[0];
+    if (latest && latest.time + latest.text !== lastAlert) {
+      if (lastAlert !== null && latest.level !== "INFO") say(`[${latest.time}] ${latest.text}`, ["SAFE", "NO_DEBT"].includes(latest.level));
+      lastAlert = latest.time + latest.text;
+    }
+    renderDock(); estimate();
+  }
+  let lastAlert = null;
+
+  function renderDock() {
+    const body = $("dockBody");
+    if (!desk) return;
+    if (desk.notice && dockTab !== "acct") { /* thông báo nằm ở tab tài khoản */ }
+    if (dockTab === "orders") {
+      if (!desk.orders.length) { body.innerHTML = `<div class="empty">Chưa có lệnh. Bấm một mức giá trên bảng rồi bấm ĐẶT để thử lệnh giả lập.</div>`; return; }
+      let h = `<table><thead><tr><th>Giờ</th><th>Mã</th><th>Lệnh</th><th>Loại</th><th>Giá</th><th>KL</th><th>Đã khớp</th><th>Giá TB</th><th>Trạng thái</th><th></th></tr></thead><tbody>`;
+      for (const o of desk.orders) {
+        const sideCls = o.side === "BUY" ? "t-up" : "t-down";
+        const typ = (o.type === o.now_type ? o.type : `${o.type}→${o.now_type}`) +
+          (o.use_margin && desk.margin && desk.margin.enabled ? " · vay" : "");
+        h += `<tr><td>${esc(o.time)}</td><td><button class="symbol-link" data-symbol="${esc(o.symbol)}">${esc(o.symbol)}</button></td><td class="${sideCls}">${SIDE_VI[o.side]}</td><td>${esc(typ)}</td>` +
+             `<td>${o.price ? fmt(o.price, "p") : "TT"}</td><td>${nf0.format(o.quantity)}</td><td>${nf0.format(o.filled)}</td>` +
+             `<td>${o.avg ? fmt(o.avg, "p") : ""}</td><td><span class="badge ${o.status}">${STATUS_VI[o.status] || o.status}</span></td>` +
+             `<td>${o.active ? `<span class="act">${o.now_type === "LO" ? `<button class="mini" data-amend="${esc(o.id)}">Sửa</button>` : ""}<button class="mini" data-cancel="${esc(o.id)}">Hủy</button></span>` : ""}</td></tr>`;
+      }
+      body.innerHTML = h + "</tbody></table>";
+    } else if (dockTab === "pos") {
+      if (!desk.positions.length) { body.innerHTML = `<div class="empty">Chưa có cổ phiếu. Cổ phiếu mua hôm nay về tài khoản lúc 13:00 ngày T+2 mới bán được.</div>`; return; }
+      let h = `<table><thead><tr><th>Mã</th><th>Tổng KL</th><th>Khả dụng</th><th>Chờ về</th><th>Giá vốn</th><th>Giá TT</th><th>Giá trị</th><th>Lãi/lỗ</th><th>%</th><th>Ngày giữ</th><th></th></tr></thead><tbody>`;
+      for (const p of desk.positions) {
+        // Mã tô cùng màu Giá TT (nhìn lướt biết mã nào tăng/giảm, như bảng điện).
+        h += `<tr><td class="${TONE_CLASS[p.tone] || ""}"><button class="symbol-link" data-symbol="${esc(p.symbol)}">${esc(p.symbol)}</button></td><td>${nf0.format(p.quantity)}</td><td>${nf0.format(p.available)}</td><td>${nf0.format(p.pending)}</td>` +
+             `<td>${p.avg_cost ? nf2.format(p.avg_cost / 1000) : ""}</td><td class="${TONE_CLASS[p.tone] || ""}">${p.mark ? fmt(p.mark, "p") : "—"}</td><td>${money(p.value)}</td>` +
+             `<td class="${toneOf(p.pnl)}">${signed(p.pnl)}</td><td class="${toneOf(p.pnl)}">${p.pnl_pct == null ? "" : p.pnl_pct.toFixed(2) + "%"}</td>` +
+             `<td>${p.days == null ? "" : p.days.toFixed(1)}</td>` +
+             `<td>${p.available ? `<button class="mini" data-sell="${esc(p.symbol)}" data-q="${p.available}">Bán</button>` : ""}</td></tr>`;
+      }
+      body.innerHTML = h + "</tbody></table>";
+    } else if (dockTab === "acct") {
+      const c = (label, v, cls = "") => `<div><span>${label}</span><b class="${cls}">${v}</b></div>`;
+      const accts = desk.accounts || [];
+      let h = "";
+      if (accts.length) {   // Chọn tài khoản ảo đang dùng; tài khoản khác vẫn chạy
+        const opts = accts.map((a) => `<option value="${esc(a.id)}"${a.id === desk.account_id ? " selected" : ""}>${esc(a.name)}</option>`).join("");
+        h += `<div class="reset"><b style="color:var(--text)">Tài khoản ảo</b> <select id="acSel">${opts}</select> <span id="acMsg"></span> <span>(${accts.length} tài khoản; tài khoản không chọn vẫn chạy, lệnh chờ vẫn khớp. Bổ sung vốn, tạo thêm, đổi tên, xóa ở tab <b>Tài khoản</b>)</span></div>`;
+      }
+      h += `<div class="acct">` + c("Tài sản ròng", money(desk.nav)) + c("Vốn đã nạp", money(desk.initial)) +
+        c("Lãi/lỗ tổng", `${signed(desk.profit)} (${(desk.profit_pct ?? 0).toFixed(2)}%)`, toneOf(desk.profit)) +
+        c("Lãi đã chốt", signed(desk.realized), toneOf(desk.realized)) + c("Tiền mặt", money(desk.cash)) +
+        c("Tiền khả dụng", money(desk.available_cash)) + c("Tiền giữ cho lệnh mua", money(desk.reserved_cash)) +
+        c("Tiền bán chờ về (T+2)", money(desk.pending_cash)) + c("Giá trị cổ phiếu", money(desk.market_value)) +
+        c("Phí đã trả", money(desk.fees)) + c("Thuế đã trả", money(desk.tax)) + `</div>`;
+      if (desk.notice) h += `<div class="reset t-down">${esc(desk.notice)}</div>`;
+      const mg = desk.margin || {};
+      if (!desk.setup_needed) {
+        if (mg.enabled) {
+          h += `<div class="acct">` + c("Margin Rtt", rttText(mg), mg.level === "SAFE" ? "t-up" : "t-down") +
+            c("Mức", esc(mg.level_vi || "—")) + c("Dư nợ (gốc + lãi)", money(mg.debt)) + c("Lãi vay", `${(mg.rate ?? 0).toFixed(1)}%/năm`) +
+            c("Hạn bổ sung", esc(mg.deadline || "—")) + c("Cần nộp thêm", money(mg.required_cash)) + `</div>`;
+          if ((mg.reasons || []).length) h += `<div class="reset t-down">${esc(mg.reasons.join(" "))}</div>`;
+          h += `<div class="reset">Giao dịch ký quỹ đang bật · <button class="mini" id="mgOff">Tắt margin</button> <span id="mgMsg"></span> <span>(xem đủ ở trang Margin)</span></div>`;
+        } else {
+          h += `<div class="reset"><b style="color:var(--text)">Giao dịch ký quỹ (margin)</b> <button class="mini" id="mgOn">Bật margin</button> <span id="mgMsg"></span> <span>(vay mua mã trong danh mục ký quỹ VPBankS, lãi 13,5%/năm; mô phỏng)</span></div>`;
+        }
+      }
+      if (desk.setup_needed)
+        h += `<div class="reset"><b style="color:var(--text)">Bắt đầu: bạn muốn giả lập với bao nhiêu tiền?</b> <input id="rsCap" value="100000000" inputmode="numeric"> đồng <button class="mini" id="rsGo" data-setup="1">Bắt đầu giả lập</button> <span id="rsMsg"></span> <span>(tiền giả lập; nạp thêm, tạo thêm tài khoản ở tab Tài khoản)</span></div>`;
+      else  // Bổ sung vốn, tạo/đổi tên/xóa tài khoản chuyển sang tab Tài khoản cho gọn.
+        h += `<div class="reset"><b style="color:var(--text)">Quản lý tài khoản</b> <span>bổ sung vốn, tạo tài khoản mới, đổi tên, xóa: ở tab <b>👤 Tài khoản</b> trên thanh điều hướng.</span></div>`;
+      if (desk.executions.length) {
+        h += `<table><thead><tr><th>Giờ khớp</th><th>Mã</th><th>Lệnh</th><th>Giá</th><th>KL</th><th>Phí</th><th>Thuế</th><th>Thanh toán</th></tr></thead><tbody>`;
+        for (const e of desk.executions)
+          h += `<tr><td>${esc(e.time)}</td><td><button class="symbol-link" data-symbol="${esc(e.symbol)}">${esc(e.symbol)}</button></td><td class="${e.side === "BUY" ? "t-up" : "t-down"}">${SIDE_VI[e.side]}</td><td>${fmt(e.price, "p")}</td><td>${nf0.format(e.quantity)}</td><td>${money(e.fee)}</td><td>${money(e.tax)}</td><td>${esc(e.due)}</td></tr>`;
+        h += "</tbody></table>";
+      }
+      const keep = $("rsCap") ? $("rsCap").value : null;
+      body.innerHTML = h;
+      if (keep && $("rsCap")) $("rsCap").value = keep;
+    }
+  }
+
+  $("dockBody").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    if (b.dataset.symbol) openSymbol(b.dataset.symbol);
+    else if (b.dataset.cancel) send({ type: "cancel", order_id: b.dataset.cancel }, (r) => say(r.message, r.ok));
+    else if (b.dataset.amend) { const o = desk.orders.find((x) => x.id === b.dataset.amend); if (o) enterAmend(o); }
+    else if (b.dataset.sell) { openSymbol(b.dataset.sell, "SELL"); $("tkQty").value = b.dataset.q; estimate(); }
+    else if (b.id === "mgOn" || b.id === "mgOff") {
+      send({ type: b.id === "mgOn" ? "margin_on" : "margin_off" }, (r) => { renderDock(); const m = $("mgMsg"); if (m) { m.textContent = r.message; m.className = r.ok ? "t-up" : "t-down"; } });
+    }
+    else if (b.id === "rsGo") {
+      // Đặt vốn lần đầu (tài khoản chưa giao dịch). Bổ sung vốn, tạo tài khoản: tab Tài khoản.
+      const cap = parseInt(String($("rsCap").value).replace(/[.,\s]/g, ""), 10);
+      send({ type: "reset", capital: cap }, (r) => {
+        renderDock(); const m = $("rsMsg"); if (m) { m.textContent = r.message; m.className = r.ok ? "t-up" : "t-down"; }
+      });
+    }
+  });
+  $("dockBody").addEventListener("change", (e) => {
+    if (e.target.id !== "acSel") return;
+    send({ type: "account_select", account_id: e.target.value }, (r) => {
+      const m = $("acMsg"); if (m) { m.textContent = r.message; m.className = r.ok ? "t-up" : "t-down"; }
+      if (r.ok) send({ type: "desk_state" }, (s) => { if (s.ok) renderDesk(s.state); });
+    });
+  });
+  document.querySelector(".dock-head").addEventListener("click", (e) => {
+    const b = e.target.closest("button.t"); if (!b) return;
+    showDock(b.dataset.tab);
+  });
+
+  $("workspaceNav").addEventListener("click", (e) => {
+    const b = e.target.closest("button[data-view]"); if (!b) return;
+    const view = b.dataset.view;
+    if (["orders", "pos", "acct"].includes(view)) {
+      showDock(view); $("dockBody").scrollIntoView({ block: "nearest" });
+    } else {
+      activateWorkspace(view);
+      $(view === "board" ? "board" : "detail").scrollIntoView({ block: "nearest" });
+    }
+  });
+
+  function closeSymbol() {
+    if (tk.amend) leaveAmend();
+    tk.sym = ""; $("tkSym").value = ""; select(null);
+    $("ticket").hidden = true; ticketMarket(); activateWorkspace("board");
+  }
+  $("detailClose").addEventListener("click", closeSymbol);
+
+  // ----- Sự kiện phiếu lệnh -----
+  $("tkBuy").addEventListener("click", () => { setSide("BUY"); if (!isMarketType()) ticketPick(tk.sym, "BUY"); });
+  $("tkSell").addEventListener("click", () => { setSide("SELL"); if (!isMarketType()) ticketPick(tk.sym, "SELL"); });
+  $("tkType").addEventListener("change", guideText);
+  $("tkSym").addEventListener("change", (e) => {
+    const s = e.target.value.trim().toUpperCase(); if (s) openSymbol(s); else closeSymbol();
+  });
+  $("tkSym").addEventListener("keydown", (e) => { if (e.key === "Enter") e.target.blur(); });
+  const stepPrice = (dir) => {
+    const r = row(); if (!r) return;
+    let p = readPrice() || r.d[ci.ref] || 0;
+    const t = tickOf(r.d[ci.ex], dir > 0 ? p : Math.max(1, p - 1));
+    p = Math.round(p / t) * t + dir * t;
+    if (r.d[ci.ce] != null) p = Math.min(p, r.d[ci.ce]);
+    if (r.d[ci.fl] != null) p = Math.max(p, r.d[ci.fl]);
+    writePrice(p); ticketMarket();
+  };
+  $("tkPm").addEventListener("click", () => stepPrice(-1));
+  $("tkPp").addEventListener("click", () => stepPrice(1));
+  $("tkQm").addEventListener("click", () => { $("tkQty").value = Math.max(100, readQty() - 100); estimate(); });
+  $("tkQp").addEventListener("click", () => { $("tkQty").value = readQty() + 100; estimate(); });
+  $("tkPrice").addEventListener("input", estimate);
+  $("tkQty").addEventListener("input", estimate);
+  $("tkMg").addEventListener("change", () => { $("tkMaxInfo").textContent = ""; estimate(); });
+  $("tkMax").addEventListener("click", () => {
+    if (!tk.sym) return;
+    $("tkMaxInfo").textContent = "Đang tính…";
+    send({ type: "max_qty", symbol: tk.sym, side: tk.side, order_type: $("tkType").value, price: isMarketType() ? null : readPrice(),
+           use_margin: tk.side === "BUY" && useMargin() }, (r) => {
+      if (r.ok) { $("tkQty").value = r.quantity; $("tkMaxInfo").textContent = `tối đa ${nf0.format(r.quantity)} CP`; estimate(); }
+      else $("tkMaxInfo").textContent = r.message;
+    });
+  });
+  $("tkBook").addEventListener("click", (e) => {
+    const cell = e.target.closest("div[data-side]"); if (!cell || !cell.dataset.p) return;
+    ticketPick(tk.sym, cell.dataset.side, Number(cell.dataset.p));
+  });
+  $("tkGo").addEventListener("click", submit);
+  $("tkAmendCancel").addEventListener("click", () => { leaveAmend(); say("", true); });
+  ticketMarket();
+
+  // Cài đặt loại dữ liệu: gửi cho dịch vụ, dịch vụ đăng ký lại kênh SSI / bỏ loại không xem
+  // rồi gửi lại bảng đầy đủ cho mọi người đang xem.
+  const EX_NAMES = { HOSE: "HOSE", HNX: "HNX", UPCOM: "UPCoM" };
+  function checkbox(name, value, label, on) {
+    const l = document.createElement("label");
+    l.innerHTML = `<input type="checkbox"><span></span>`;
+    const box = l.firstChild; box.name = name; box.value = value; box.checked = on;
+    l.children[1].textContent = label;
+    return l;
+  }
+  function renderConfig(cfg, kinds) {
+    const ex = document.getElementById("cfgEx"); ex.textContent = "";
+    for (const code of ["HOSE", "HNX", "UPCOM"])
+      ex.appendChild(checkbox("ex", code, EX_NAMES[code], cfg.exchanges.includes(code)));
+    const kd = document.getElementById("cfgKinds"); kd.textContent = "";
+    for (const [code, label] of Object.entries(kinds))
+      kd.appendChild(checkbox("kind", code, label, cfg.kinds.includes(code)));
+    document.getElementById("cfgFx").checked = !!cfg.foreign;
+    document.querySelector("table").classList.toggle("nofx", !cfg.foreign);
+    document.getElementById("cfgMsg").textContent = "";
+  }
+  const cfgBox = document.getElementById("cfg"), cfgBtn = document.getElementById("cfgBtn");
+  cfgBtn.addEventListener("click", (e) => {
+    e.stopPropagation(); cfgBox.classList.toggle("open"); cfgBtn.classList.toggle("on");
+  });
+  cfgBox.addEventListener("click", (e) => e.stopPropagation());
+  document.addEventListener("click", () => { cfgBox.classList.remove("open"); cfgBtn.classList.remove("on"); });
+  document.getElementById("cfgApply").addEventListener("click", () => {
+    const pick = (name) => [...cfgBox.querySelectorAll(`input[name=${name}]`)].filter((b) => b.checked).map((b) => b.value);
+    const cfg = { exchanges: pick("ex"), kinds: pick("kind"), foreign: document.getElementById("cfgFx").checked };
+    const msg = document.getElementById("cfgMsg");
+    if (!ws || ws.readyState !== 1) { msg.textContent = "Chưa nối dịch vụ"; return; }
+    ws.send(JSON.stringify({ type: "config", config: cfg }));
+    msg.textContent = "Đang áp dụng…";
+    setTimeout(() => { cfgBox.classList.remove("open"); cfgBtn.classList.remove("on"); }, 600);
+  });
+
+  // Bộ lọc
+  document.getElementById("tabs").addEventListener("click", (e) => {
+    const b = e.target.closest("button"); if (!b) return;
+    for (const x of document.querySelectorAll("#tabs button")) x.classList.toggle("on", x === b);
+    filter.ex = b.dataset.ex; relayout();
+  });
+  document.getElementById("q").addEventListener("input", (e) => {
+    filter.q = e.target.value.toUpperCase().split(/[\s,;]+/).filter(Boolean); relayout();
+  });
+  document.getElementById("sort").addEventListener("change", (e) => { filter.sort = e.target.value; relayout(); });
+  document.getElementById("traded").addEventListener("change", (e) => { filter.traded = e.target.checked; relayout(); });
+  document.getElementById("clearSel").addEventListener("click", closeSymbol);
+
+  document.getElementById("overlay").style.display = "flex";
+  connect();
+})();
+</script>
+</body>
+</html>

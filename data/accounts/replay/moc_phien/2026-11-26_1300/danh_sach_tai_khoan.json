@@ -1,0 +1,15 @@
+{
+  "active": "tk20261120085800_2",
+  "accounts": [
+    {
+      "id": "phat_lai",
+      "name": "Tài khoản phát lại",
+      "created_at": null
+    },
+    {
+      "id": "tk20261120085800_2",
+      "name": "Demo",
+      "created_at": "2026-11-20T08:58:00+07:00"
+    }
+  ]
+}

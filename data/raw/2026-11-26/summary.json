@@ -1,0 +1,27 @@
+{
+  "ack": {
+    "lines": 30,
+    "raw_bytes": 4790,
+    "compressed_bytes": 2224
+  },
+  "index": {
+    "lines": 6842,
+    "raw_bytes": 2638496,
+    "compressed_bytes": 196312
+  },
+  "market": {
+    "lines": 35,
+    "raw_bytes": 5746,
+    "compressed_bytes": 1140
+  },
+  "quote": {
+    "lines": 1312743,
+    "raw_bytes": 546123848,
+    "compressed_bytes": 17155844
+  },
+  "trade": {
+    "lines": 446824,
+    "raw_bytes": 112502676,
+    "compressed_bytes": 5987788
+  }
+}

@@ -1,0 +1,23 @@
+# Bí mật: không bao giờ commit
+.env
+.env.*
+!.env.example
+
+# Môi trường Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Dữ liệu đã ghi và tài khoản ví dụ (data/raw, data/thi_truong, data/accounts) ĐƯỢC đưa lên để tải về là dùng
+# được ngay. Chỉ bỏ các file sinh ra khi chạy app: log, file khóa, cài đặt máy, kết quả kiểm tra khóa.
+data/logs/
+data/probe/
+data/normalized/
+data/*.lock
+data/recorder.stop
+data/cai_dat_bo_ghi.json
+data/bo_ghi_trang_thai.json
+data/live_hub_settings.json
+data/accounts/**/moc_phien/da_hoan_tac/
+data/accounts/da_xoa/
